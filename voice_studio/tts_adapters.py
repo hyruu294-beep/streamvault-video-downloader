@@ -1,78 +1,94 @@
-"""Modular TTS Engine Adapters: KH001 (adapter interface) & Microsoft Edge TTS (Khmer)."""
+"""Strict two-voice Microsoft Edge TTS adapter for Khmer Neural voices.
+
+ONLY two voices are permitted in StreamVault AI Voice Studio:
+- km-KH-PisethNeural  (Piseth, Male)
+- km-KH-SreymomNeural (Sreymom, Female)
+
+No third voice and no silent voice fallback are allowed.
+"""
 
 from __future__ import annotations
 
-import os
-from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import Any
 
 import edge_tts
 
+MALE_VOICE_ID = "km-KH-PisethNeural"
+FEMALE_VOICE_ID = "km-KH-SreymomNeural"
+
+VOICE_REGISTRY: dict[str, dict[str, str]] = {
+    MALE_VOICE_ID: {
+        "voice_id": MALE_VOICE_ID,
+        "display_name": "Piseth",
+        "gender": "male",
+        "engine": "edge_tts",
+        "language": "km-KH",
+    },
+    FEMALE_VOICE_ID: {
+        "voice_id": FEMALE_VOICE_ID,
+        "display_name": "Sreymom",
+        "gender": "female",
+        "engine": "edge_tts",
+        "language": "km-KH",
+    },
+}
+
+ALLOWED_VOICE_IDS: frozenset[str] = frozenset(VOICE_REGISTRY.keys())
+
+GENDER_TO_VOICE: dict[str, str] = {
+    "male": MALE_VOICE_ID,
+    "female": FEMALE_VOICE_ID,
+}
+
+VOICE_ALIAS_MAP: dict[str, str] = {
+    "piseth": MALE_VOICE_ID,
+    "km-kh-pisethneural": MALE_VOICE_ID,
+    "sreymom": FEMALE_VOICE_ID,
+    "km-kh-sreymomneural": FEMALE_VOICE_ID,
+}
+
 
 class TTSUnavailableError(RuntimeError):
-    """Raised when a requested TTS engine or voice is not available."""
+    """Raised when a requested voice is not one of the two permitted Khmer voices."""
 
 
-class BaseTTSAdapter(ABC):
-    voice_id: str
-    display_name: str
-    gender: str
-    engine_name: str
-
-    @abstractmethod
-    def is_available(self) -> tuple[bool, str | None]:
-        ...
-
-    @abstractmethod
-    async def synthesize(
-        self,
-        text: str,
-        out_path: Path,
-        rate: str = "+0%",
-        volume: str = "+0%",
-    ) -> Path:
-        ...
+class TTSSynthesisError(RuntimeError):
+    """Raised when Edge TTS fails to synthesize valid audio for the requested voice."""
 
 
-class KH001Adapter(BaseTTSAdapter):
-    """Clean adapter interface for the local KH001 CPU ULTRA LITE V2 engine."""
+def normalize_voice_id(value: str | None) -> str | None:
+    """Resolve a display name or voice ID to one of the two permitted voice IDs.
 
-    voice_id = "kh001_ultra_lite_v2"
-    display_name = "KH001 CPU ULTRA LITE V2 (Male)"
-    gender = "male"
-    engine_name = "kh001"
-
-    def __init__(self) -> None:
-        # Optional future hook: set KH001_ENGINE_URL or KH001_MODEL_PATH when connected
-        self.engine_url = os.environ.get("KH001_ENGINE_URL", "").strip()
-
-    def is_available(self) -> tuple[bool, str | None]:
-        if not self.engine_url:
-            return (
-                False,
-                "KH001 CPU ULTRA LITE V2 is a local engine and is not connected on this server. "
-                "Please select km-KH-PisethNeural or connect KH001_ENGINE_URL.",
-            )
-        return True, None
-
-    async def synthesize(
-        self,
-        text: str,
-        out_path: Path,
-        rate: str = "+0%",
-        volume: str = "+0%",
-    ) -> Path:
-        avail, reason = self.is_available()
-        if not avail:
-            raise TTSUnavailableError(reason or "KH001 engine unavailable.")
-        raise TTSUnavailableError("KH001 remote adapter hook not yet implemented.")
+    Returns None when value is empty/None. Raises TTSUnavailableError for any
+    disallowed voice name or ID.
+    """
+    if value is None:
+        return None
+    raw = str(value).strip()
+    if not raw:
+        return None
+    normalized = VOICE_ALIAS_MAP.get(raw.lower())
+    if not normalized:
+        raise TTSUnavailableError(
+            f"Voice '{raw}' is not permitted. Only Piseth ({MALE_VOICE_ID}) "
+            f"and Sreymom ({FEMALE_VOICE_ID}) are allowed."
+        )
+    return normalized
 
 
-class EdgeTTSAdapter(BaseTTSAdapter):
-    """Microsoft Edge TTS adapter for Khmer Neural voices."""
+def default_voice_for_gender(gender: str | None) -> str | None:
+    """Return the strict voice ID for male/female, or None for unknown."""
+    g = (gender or "").strip().lower()
+    return GENDER_TO_VOICE.get(g)
+
+
+class EdgeTTSAdapter:
+    """Microsoft Edge TTS adapter bound strictly to one Khmer Neural voice."""
 
     def __init__(self, voice_id: str, display_name: str, gender: str) -> None:
+        if voice_id not in ALLOWED_VOICE_IDS:
+            raise TTSUnavailableError(f"Disallowed voice ID: {voice_id}")
         self.voice_id = voice_id
         self.display_name = display_name
         self.gender = gender
@@ -90,61 +106,69 @@ class EdgeTTSAdapter(BaseTTSAdapter):
     ) -> Path:
         clean_text = (text or "").strip()
         if not clean_text:
-            raise ValueError("Cannot synthesize empty text.")
-        communicate = edge_tts.Communicate(
-            text=clean_text,
-            voice=self.voice_id,
-            rate=rate,
-            volume=volume,
-        )
-        await communicate.save(str(out_path))
+            raise ValueError("Cannot synthesize empty subtitle text.")
+
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            communicate = edge_tts.Communicate(
+                text=clean_text,
+                voice=self.voice_id,
+                rate=rate,
+                volume=volume,
+            )
+            await communicate.save(str(out_path))
+        except Exception as exc:
+            out_path.unlink(missing_ok=True)
+            raise TTSSynthesisError(
+                f"Edge TTS failed for {self.display_name} ({self.voice_id}): {exc}"
+            ) from exc
+
         if not out_path.exists() or out_path.stat().st_size == 0:
-            raise RuntimeError(f"Edge TTS failed to generate audio for voice {self.voice_id}.")
+            out_path.unlink(missing_ok=True)
+            raise TTSSynthesisError(
+                f"Edge TTS returned empty audio for {self.display_name} ({self.voice_id})."
+            )
         return out_path
 
 
 class TTSManager:
-    """Registry of independent TTS voice adapters (never silently substitutes voices)."""
+    """Registry containing strictly Piseth and Sreymom (never substitutes voices)."""
 
     def __init__(self) -> None:
-        self.adapters: dict[str, BaseTTSAdapter] = {
-            "kh001_ultra_lite_v2": KH001Adapter(),
-            "km-KH-PisethNeural": EdgeTTSAdapter(
-                voice_id="km-KH-PisethNeural",
-                display_name="Piseth Neural (Male)",
+        self.adapters: dict[str, EdgeTTSAdapter] = {
+            MALE_VOICE_ID: EdgeTTSAdapter(
+                voice_id=MALE_VOICE_ID,
+                display_name="Piseth",
                 gender="male",
             ),
-            "km-KH-SreymomNeural": EdgeTTSAdapter(
-                voice_id="km-KH-SreymomNeural",
-                display_name="Sreymom Neural (Female)",
+            FEMALE_VOICE_ID: EdgeTTSAdapter(
+                voice_id=FEMALE_VOICE_ID,
+                display_name="Sreymom",
                 gender="female",
             ),
         }
 
     def list_voices(self) -> list[dict[str, Any]]:
-        items = []
-        for vid, adapter in self.adapters.items():
-            avail, reason = adapter.is_available()
-            items.append(
-                {
-                    "voice_id": vid,
-                    "display_name": adapter.display_name,
-                    "gender": adapter.gender,
-                    "engine": adapter.engine_name,
-                    "available": avail,
-                    "unavailable_reason": reason,
-                }
-            )
-        return items
+        return [
+            {
+                "voice_id": adapter.voice_id,
+                "display_name": adapter.display_name,
+                "gender": adapter.gender,
+                "engine": adapter.engine_name,
+                "language": "km-KH",
+                "available": True,
+                "unavailable_reason": None,
+            }
+            for adapter in self.adapters.values()
+        ]
 
-    def get_adapter(self, voice_id: str) -> BaseTTSAdapter:
-        adapter = self.adapters.get(voice_id)
-        if not adapter:
-            raise TTSUnavailableError(f"Unknown voice profile: {voice_id}")
-        avail, reason = adapter.is_available()
-        if not avail:
-            raise TTSUnavailableError(reason or f"Voice {voice_id} is unavailable.")
-        return adapter
+    def get_adapter(self, voice_id: str) -> EdgeTTSAdapter:
+        canonical = normalize_voice_id(voice_id)
+        if not canonical or canonical not in self.adapters:
+            raise TTSUnavailableError(
+                f"Voice '{voice_id}' is not allowed. Only {MALE_VOICE_ID} and {FEMALE_VOICE_ID} exist."
+            )
+        return self.adapters[canonical]
 
 
 tts_manager = TTSManager()

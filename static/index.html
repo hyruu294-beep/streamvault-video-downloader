@@ -11,7 +11,7 @@
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230ea5e9' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3v12'/%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3Cpath d='M5 20h14'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Khmer:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
@@ -223,74 +223,157 @@
 
       <div id="tab-voice-studio" class="tab-panel hidden">
         <section class="hero">
-          <h1>AI Voice Studio (Khmer Audio)</h1>
+          <h1>AI Voice Studio — Khmer Audio</h1>
           <p class="hero-desc">
-            Upload a video for Gemini character analysis, import SRT subtitles, and generate consistent Khmer voice audio. Audio-only export.
+            Convert SRT subtitles into synchronized Khmer audio using only <strong>Piseth</strong> (Male) and <strong>Sreymom</strong> (Female). Audio-only studio — manual Gemini workflow, no API key required.
           </p>
         </section>
 
-        <!-- A. VIDEO UPLOAD -->
-        <section class="card vs-card">
-          <div class="vs-card-head">
-            <h2>1. Video Upload</h2>
-            <span id="vs-gemini-status" class="count-pill">Ready</span>
+        <div class="alert alert-info vs-ephemeral-banner" role="note">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10" />
+            <line x1="12" y1="16" x2="12" y2="12" />
+            <line x1="12" y1="8" x2="12.01" y2="8" />
+          </svg>
+          <div>
+            <strong>Temporary Storage Notice:</strong> Generated audio files are stored temporarily (up to 2 hours) on the server and automatically expire. Download your WAV/MP3/ZIP exports when finished.
           </div>
-          <div class="vs-upload-row">
+        </div>
+
+        <div id="vs-error-banner" class="alert alert-error hidden" role="alert">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10" />
+            <line x1="12" y1="8" x2="12" y2="12" />
+            <line x1="12" y1="16" x2="12.01" y2="16" />
+          </svg>
+          <div id="vs-error-msg"></div>
+        </div>
+
+        <!-- SECTION A: VIDEO REFERENCE (LOCAL ONLY) -->
+        <section class="card vs-card" aria-label="Video Reference">
+          <div class="vs-card-head">
+            <h2>A. Video Reference <span class="vs-tag">Local Preview Only</span></h2>
+            <span id="vs-video-status" class="count-pill">No video</span>
+          </div>
+          <p class="vs-hint">
+            Select a video file for local reference and timeline checking. It stays in your browser and is <strong>never</strong> uploaded to StreamVault or any Gemini API.
+          </p>
+          <div class="vs-btn-row">
             <input type="file" id="vs-video-file" accept="video/mp4,video/quicktime,video/webm,video/x-matroska,.mp4,.mov,.webm,.mkv,.m4v" class="hidden" />
-            <button type="button" id="vs-upload-btn" class="btn btn-primary">Upload Video</button>
+            <button type="button" id="vs-select-video-btn" class="btn btn-secondary">Choose Reference Video</button>
             <button type="button" id="vs-remove-video-btn" class="btn btn-secondary hidden">Remove Video</button>
           </div>
           <div id="vs-video-meta" class="vs-meta hidden">
-            <span id="vs-video-name"></span>
-            <span id="vs-video-size"></span>
+            <span id="vs-video-name">—</span>
+            <span id="vs-video-size">—</span>
+            <span id="vs-video-duration">—</span>
           </div>
-          <div id="vs-upload-progress" class="progress-box hidden">
-            <div class="progress-head">
-              <span>Uploading video...</span>
-              <span id="vs-upload-pct">0%</span>
-            </div>
-            <div class="progress-track">
-              <div id="vs-upload-bar" class="progress-fill" style="width: 0%"></div>
+          <div id="vs-video-preview-wrap" class="vs-video-wrap hidden">
+            <video id="vs-video-player" class="vs-video-player" playsinline preload="metadata"></video>
+            <div class="vs-video-controls">
+              <button type="button" id="vs-video-play-btn" class="btn-download">Play</button>
+              <input type="range" id="vs-video-seek" class="vs-seek-bar" min="0" max="100" step="0.1" value="0" aria-label="Video seek timeline" />
+              <span id="vs-video-time" class="vs-time-label">00:00 / 00:00</span>
             </div>
           </div>
         </section>
 
-        <!-- B. SRT INPUT -->
-        <section class="card vs-card">
+        <!-- SRT SUBTITLE IMPORT -->
+        <section class="card vs-card" aria-label="SRT Subtitle Import">
           <div class="vs-card-head">
-            <h2>2. SRT Subtitles</h2>
-            <span id="vs-srt-count" class="count-pill">0 lines</span>
+            <h2>SRT Subtitle Import</h2>
+            <div class="vs-pill-group">
+              <span id="vs-srt-count" class="count-pill">0 lines</span>
+              <span id="vs-srt-duration" class="count-pill">00:00:00,000</span>
+            </div>
           </div>
+          <p class="vs-hint">
+            Supports UTF-8 <code>.srt</code> upload or direct paste — Khmer, Chinese, English, and multiline subtitles. Original timestamps are preserved unless you edit them.
+          </p>
           <textarea id="vs-srt-text" class="vs-textarea" rows="6" placeholder="1&#10;00:00:01,000 --> 00:00:04,000&#10;សួស្តី! តើអ្នកសុខសប្បាយជាទេ?"></textarea>
           <div class="vs-btn-row">
             <input type="file" id="vs-srt-file" accept=".srt,text/plain" class="hidden" />
             <button type="button" id="vs-upload-srt-btn" class="btn btn-secondary">Upload .SRT</button>
             <button type="button" id="vs-paste-srt-btn" class="btn btn-secondary">Paste SRT</button>
-            <button type="button" id="vs-validate-srt-btn" class="btn btn-primary">Parse &amp; Validate</button>
+            <button type="button" id="vs-parse-srt-btn" class="btn btn-primary">Parse &amp; Validate SRT</button>
           </div>
-          <div id="vs-srt-warnings" class="alert alert-warning hidden"></div>
+          <div id="vs-srt-warnings" class="alert alert-warning hidden" role="status"></div>
         </section>
 
-        <!-- C. GEMINI ANALYSIS -->
-        <section class="card vs-card">
+        <!-- SECTION B: GEMINI MANUAL ANALYSIS -->
+        <section class="card vs-card" aria-label="Gemini Manual Analysis">
           <div class="vs-card-head">
-            <h2>3. Gemini Character Analysis</h2>
-            <span id="vs-analysis-status" class="count-pill">Idle</span>
+            <h2>B. Gemini Manual Analysis <span class="vs-tag">No API Key</span></h2>
+            <span id="vs-analysis-status" class="count-pill">Waiting</span>
+          </div>
+          <ol class="vs-steps">
+            <li>Click <strong>Open Gemini</strong> to open <code>gemini.google.com</code> in a new tab.</li>
+            <li>Manually upload your original video to Gemini.</li>
+            <li>Click <strong>Copy Gemini Analysis Prompt</strong> and <strong>Copy SRT for Gemini</strong>, then paste both into Gemini.</li>
+            <li>Copy the JSON returned by Gemini, paste it below, and click <strong>Import Analysis</strong>.</li>
+          </ol>
+          <div class="vs-btn-row">
+            <a href="https://gemini.google.com/" target="_blank" rel="noopener noreferrer" id="vs-open-gemini-btn" class="btn btn-primary">Open Gemini</a>
+            <button type="button" id="vs-copy-prompt-btn" class="btn btn-secondary">Copy Gemini Analysis Prompt</button>
+            <button type="button" id="vs-copy-srt-btn" class="btn btn-secondary">Copy SRT for Gemini</button>
+          </div>
+
+          <div class="vs-json-header">
+            <label for="vs-gemini-json" class="vs-label">Gemini Analysis JSON</label>
+            <button type="button" id="vs-paste-json-btn" class="btn-text vs-paste-json-btn">Paste Gemini JSON</button>
+          </div>
+          <textarea id="vs-gemini-json" class="vs-textarea vs-mono" rows="7" placeholder='{&#10;  "characters": [ ... ],&#10;  "subtitle_assignments": [ ... ]&#10;}'></textarea>
+          <div class="vs-btn-row">
+            <button type="button" id="vs-import-analysis-btn" class="btn btn-primary">Import Analysis</button>
+            <button type="button" id="vs-clear-json-btn" class="btn btn-secondary">Clear JSON</button>
+          </div>
+
+          <div id="vs-analysis-errors" class="alert alert-error hidden" role="alert"></div>
+          <div id="vs-analysis-warnings" class="alert alert-warning hidden" role="status"></div>
+          <div id="vs-analysis-preview" class="vs-summary-grid hidden"></div>
+        </section>
+
+        <!-- SECTION D: VOICE CONFIGURATION (STRICTLY TWO VOICES) -->
+        <section class="card vs-card" aria-label="Voice Configuration">
+          <div class="vs-card-head">
+            <h2>D. Voice Configuration <span class="vs-tag">2 Voices Only</span></h2>
+            <span class="count-pill">Edge TTS • km-KH</span>
+          </div>
+          <div id="vs-voice-cards" class="vs-voice-grid">
+            <div class="vs-voice-card male">
+              <div class="vs-voice-head">
+                <div>
+                  <div class="vs-voice-name">Piseth</div>
+                  <div class="vs-voice-id">km-KH-PisethNeural</div>
+                </div>
+                <span class="vs-gender-pill male">Male</span>
+              </div>
+              <p class="vs-voice-desc">Dedicated Khmer male neural voice for male characters.</p>
+              <button type="button" class="btn btn-secondary vs-test-voice-btn" data-voice="km-KH-PisethNeural">Test Voice</button>
+            </div>
+            <div class="vs-voice-card female">
+              <div class="vs-voice-head">
+                <div>
+                  <div class="vs-voice-name">Sreymom</div>
+                  <div class="vs-voice-id">km-KH-SreymomNeural</div>
+                </div>
+                <span class="vs-gender-pill female">Female</span>
+              </div>
+              <p class="vs-voice-desc">Dedicated Khmer female neural voice for female characters.</p>
+              <button type="button" class="btn btn-secondary vs-test-voice-btn" data-voice="km-KH-SreymomNeural">Test Voice</button>
+            </div>
+          </div>
+          <div id="vs-test-audio-wrap" class="vs-test-audio hidden">
+            <span id="vs-test-audio-label">Voice Preview</span>
+            <audio id="vs-test-audio-player" controls></audio>
           </div>
           <div class="vs-settings-grid">
             <label class="vs-field">
-              <span>Default Male Voice</span>
-              <select id="vs-default-male" class="vs-select">
-                <option value="kh001_ultra_lite_v2">KH001 CPU ULTRA LITE V2 (Local)</option>
-                <option value="km-KH-PisethNeural">Piseth Neural (km-KH-PisethNeural)</option>
-              </select>
-            </label>
-            <label class="vs-field">
-              <span>Speaking Speed</span>
+              <span>Speech Speed (optional, natural range)</span>
               <select id="vs-rate" class="vs-select">
                 <option value="-20%">0.8x (Slower)</option>
                 <option value="-10%">0.9x</option>
-                <option value="+0%" selected>1.0x (Normal)</option>
+                <option value="+0%" selected>1.0x (Original)</option>
                 <option value="+10%">1.1x</option>
                 <option value="+20%">1.2x (Faster)</option>
               </select>
@@ -304,57 +387,74 @@
               </select>
             </label>
           </div>
-          <div class="vs-btn-row" style="margin-top: 12px;">
-            <button type="button" id="vs-analyze-btn" class="btn btn-primary">Analyze Characters with Gemini</button>
-          </div>
-          <div id="vs-error-banner" class="alert alert-error hidden" role="alert">
-            <span id="vs-error-msg"></span>
-          </div>
         </section>
 
-        <!-- D. CHARACTER MANAGEMENT -->
-        <section id="vs-char-section" class="card vs-card hidden">
+        <!-- CHARACTER MEMORY PANEL -->
+        <section id="vs-char-section" class="card vs-card hidden" aria-label="Character Memory">
           <div class="vs-card-head">
-            <h2>4. Character Management</h2>
+            <h2>Character Memory</h2>
             <div class="vs-merge-controls">
-              <select id="vs-merge-src" class="vs-select-sm"></select>
-              <span>→</span>
-              <select id="vs-merge-dst" class="vs-select-sm"></select>
+              <select id="vs-merge-src" class="vs-select-sm" aria-label="Source character"></select>
+              <span aria-hidden="true">→</span>
+              <select id="vs-merge-dst" class="vs-select-sm" aria-label="Target character"></select>
               <button type="button" id="vs-merge-btn" class="btn-download">Merge</button>
             </div>
           </div>
+          <p class="vs-hint">
+            Each character keeps the exact same voice across the entire video. Correct gender or reassign between Piseth and Sreymom here.
+          </p>
           <div id="vs-char-list" class="vs-char-list"></div>
+          <div class="vs-split-bar">
+            <span class="vs-hint" style="margin:0;">Split checked subtitles into a new character:</span>
+            <select id="vs-split-gender" class="vs-select-sm" aria-label="New character gender">
+              <option value="male">Male (Piseth)</option>
+              <option value="female">Female (Sreymom)</option>
+              <option value="unknown">Unknown</option>
+            </select>
+            <button type="button" id="vs-split-btn" class="btn-download">Split Selected</button>
+          </div>
         </section>
 
-        <!-- E. SUBTITLE TABLE -->
-        <section id="vs-sub-section" class="card vs-card hidden">
+        <!-- SECTION C: SRT EDITOR (10 COLUMNS) -->
+        <section id="vs-sub-section" class="card vs-card hidden" aria-label="SRT Editor">
           <div class="vs-card-head">
-            <h2>5. Subtitle &amp; Voice Assignment</h2>
-            <div class="vs-filters">
-              <select id="vs-filter-char" class="vs-select-sm"><option value="">All Characters</option></select>
-              <select id="vs-filter-gender" class="vs-select-sm">
-                <option value="">All Genders</option>
-                <option value="male">Male</option>
-                <option value="female">Female</option>
-                <option value="unknown">Unknown</option>
-              </select>
-            </div>
+            <h2>C. SRT Editor</h2>
+            <span id="vs-selected-count" class="count-pill">0 selected</span>
+          </div>
+          <div class="vs-toolbar">
+            <input type="search" id="vs-search-sub" class="vs-search" placeholder="Search ID, dialogue, or character..." aria-label="Search subtitles" />
+            <select id="vs-filter-char" class="vs-select-sm" aria-label="Filter by character">
+              <option value="">All Characters</option>
+              <option value="UNKNOWN">UNKNOWN</option>
+            </select>
+            <select id="vs-filter-gender" class="vs-select-sm" aria-label="Filter by gender">
+              <option value="">All Genders</option>
+              <option value="male">Male</option>
+              <option value="female">Female</option>
+              <option value="unknown">Unknown</option>
+            </select>
+            <select id="vs-filter-flag" class="vs-select-sm" aria-label="Filter by status">
+              <option value="">All Lines</option>
+              <option value="unknown">UNKNOWN only</option>
+              <option value="low_conf">Low confidence (&lt;70%)</option>
+              <option value="failed">Failed only</option>
+              <option value="warning">Timing warnings</option>
+            </select>
           </div>
           <div class="vs-table-wrap">
             <table class="vs-table">
               <thead>
                 <tr>
-                  <th><input type="checkbox" id="vs-select-all" /></th>
-                  <th>ID</th>
-                  <th>Start</th>
-                  <th>End</th>
-                  <th>Original</th>
-                  <th>Khmer Text</th>
-                  <th>Character</th>
+                  <th><input type="checkbox" id="vs-select-all" aria-label="Select all visible subtitles" /> ID</th>
+                  <th>Start Time</th>
+                  <th>End Time</th>
+                  <th>Original Subtitle</th>
+                  <th>Character ID</th>
                   <th>Gender</th>
-                  <th>TTS Voice</th>
+                  <th>Voice</th>
+                  <th>Confidence</th>
                   <th>Status</th>
-                  <th>Preview</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody id="vs-sub-tbody"></tbody>
@@ -362,50 +462,80 @@
           </div>
         </section>
 
-        <!-- F. GENERATION CONTROLS -->
-        <section id="vs-gen-section" class="card vs-card hidden">
+        <!-- SECTION E: AUDIO GENERATION, TIMELINE & EXPORT -->
+        <section id="vs-gen-section" class="card vs-card hidden" aria-label="Audio Generation and Export">
           <div class="vs-card-head">
-            <h2>6. Audio Generation</h2>
+            <h2>E. Audio Generation</h2>
             <span id="vs-gen-status" class="count-pill">Ready</span>
           </div>
           <div class="vs-btn-row">
-            <button type="button" class="btn btn-primary vs-gen-btn" data-mode="all">Generate All</button>
-            <button type="button" class="btn btn-secondary vs-gen-btn" data-mode="male">Male Only</button>
-            <button type="button" class="btn btn-secondary vs-gen-btn" data-mode="female">Female Only</button>
-            <button type="button" class="btn btn-secondary vs-gen-btn" data-mode="selected">Selected</button>
+            <button type="button" class="btn btn-primary vs-gen-btn" data-mode="all">Generate All Audio</button>
+            <button type="button" class="btn btn-secondary vs-gen-btn" data-mode="selected">Generate Selected Subtitles</button>
+            <button type="button" class="btn btn-secondary vs-gen-btn" data-mode="male">Generate Male Audio</button>
+            <button type="button" class="btn btn-secondary vs-gen-btn" data-mode="female">Generate Female Audio</button>
+            <button type="button" class="btn btn-secondary vs-gen-btn" id="vs-retry-btn" data-mode="retry">Retry Failed Subtitles</button>
+          </div>
+          <div class="vs-btn-row vs-job-controls">
             <button type="button" id="vs-pause-btn" class="btn btn-secondary hidden">Pause</button>
             <button type="button" id="vs-resume-btn" class="btn btn-secondary hidden">Resume</button>
-            <button type="button" class="btn btn-secondary vs-gen-btn" data-mode="retry">Retry Failed</button>
+            <button type="button" id="vs-cancel-btn" class="btn btn-danger hidden">Cancel</button>
           </div>
-          <div id="vs-gen-progress" class="progress-box hidden">
+
+          <div id="vs-gen-progress" class="progress-box hidden" aria-live="polite">
             <div class="progress-head">
-              <span id="vs-gen-progress-text">Generating...</span>
+              <span id="vs-gen-progress-text">Queued...</span>
               <span id="vs-gen-progress-pct">0%</span>
             </div>
             <div class="progress-track">
               <div id="vs-gen-progress-bar" class="progress-fill" style="width: 0%"></div>
             </div>
+            <div class="progress-sub">
+              <span id="vs-gen-counts">Completed: 0 • Failed: 0</span>
+              <span id="vs-gen-current">Current: —</span>
+              <span id="vs-gen-eta">ETA: —</span>
+            </div>
           </div>
-        </section>
 
-        <!-- G. AUDIO EXPORT -->
-        <section id="vs-export-section" class="card vs-card hidden">
-          <div class="vs-card-head">
-            <h2>7. Export Audio Only</h2>
+          <div class="vs-timeline-box">
+            <div class="vs-card-head" style="margin-bottom:8px;">
+              <h3>Timeline Preview</h3>
+              <span id="vs-timeline-meta" class="count-pill">00:00:00,000 • 0 warnings</span>
+            </div>
+            <div id="vs-timeline-track" class="vs-timeline-track" aria-label="Audio timeline preview"></div>
+            <div class="vs-timeline-legend">
+              <span><i class="dot male"></i> Piseth (Male)</span>
+              <span><i class="dot female"></i> Sreymom (Female)</span>
+              <span><i class="dot unknown"></i> UNKNOWN</span>
+              <span><i class="dot warn"></i> Overflow / Overlap</span>
+            </div>
+            <div id="vs-clip-preview-wrap" class="vs-test-audio hidden">
+              <span id="vs-clip-preview-label">Subtitle Preview</span>
+              <audio id="vs-clip-preview-player" controls></audio>
+            </div>
           </div>
-          <div class="vs-btn-row">
-            <button type="button" class="btn btn-primary vs-export-btn" data-type="mixed_mp3">Download Final Mixed MP3</button>
-            <button type="button" class="btn btn-secondary vs-export-btn" data-type="mixed_wav">Download WAV</button>
-            <button type="button" class="btn btn-secondary vs-export-btn" data-type="male_mp3">Male Audio (MP3)</button>
-            <button type="button" class="btn btn-secondary vs-export-btn" data-type="female_mp3">Female Audio (MP3)</button>
-            <button type="button" class="btn btn-secondary vs-export-btn" data-type="individual_zip">Individual Clips (ZIP)</button>
+
+          <div class="vs-export-box">
+            <div class="vs-card-head" style="margin-bottom:10px;">
+              <h3>Export Audio Only</h3>
+              <label class="vs-inline-check">
+                <input type="checkbox" id="vs-include-silence" checked />
+                <span>Preserve original timeline silence gaps</span>
+              </label>
+            </div>
+            <div class="vs-btn-row">
+              <button type="button" class="btn btn-primary vs-export-btn" data-type="wav">Export Full WAV</button>
+              <button type="button" class="btn btn-primary vs-export-btn" data-type="mp3">Export Full MP3</button>
+              <button type="button" class="btn btn-secondary vs-export-btn" data-type="male">Male Only (MP3)</button>
+              <button type="button" class="btn btn-secondary vs-export-btn" data-type="female">Female Only (MP3)</button>
+              <button type="button" class="btn btn-secondary vs-export-btn" data-type="zip">Individual Clips (ZIP)</button>
+            </div>
           </div>
         </section>
       </div>
     </main>
 
     <footer class="footer">
-      <p>StreamVault V2 — Video Downloader &amp; AI Voice Studio. Audio-only Khmer voice synthesis.</p>
+      <p>StreamVault V2 — Video Downloader &amp; AI Voice Studio. Khmer audio-only synthesis (Piseth &amp; Sreymom).</p>
     </footer>
   </div>
 
