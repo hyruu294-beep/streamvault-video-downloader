@@ -200,8 +200,14 @@ body {
   max-width: 60ch;
 }
 
+.main-content {
+  min-width: 0;
+  width: 100%;
+}
+
 /* Cards */
 .card {
+  min-width: 0;
   background: var(--bg-elevated);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
@@ -1544,12 +1550,52 @@ body {
   cursor: pointer;
 }
 
-/* Mobile-friendly adjustments */
+/* Mobile-friendly adjustments (320px - 430px & small screens) */
 @media (max-width: 639px) {
+  .app-shell {
+    padding: 12px 12px 28px;
+  }
+
+  .card {
+    padding: 16px;
+    border-radius: 16px;
+  }
+
+  .platform-badges {
+    flex-wrap: wrap;
+  }
+
+  .module-tab {
+    font-size: 0.86rem;
+    padding: 0 8px;
+  }
+
   .vs-btn-row .btn,
   .vs-btn-row a.btn {
-    flex: 1 1 calc(50% - 5px);
+    flex: 1 1 100%;
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 14px;
+    white-space: normal;
+    line-height: 1.25;
     text-align: center;
+  }
+
+  .vs-select,
+  .vs-select-sm,
+  .vs-search,
+  .vs-textarea {
+    font-size: 16px; /* Prevents iOS Safari auto-zoom */
+    max-width: 100%;
+  }
+
+  .vs-char-info {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .vs-char-name-input {
+    max-width: 100%;
   }
 
   .vs-char-controls,
@@ -1557,8 +1603,23 @@ body {
     width: 100%;
   }
 
+  .vs-char-controls .vs-select-sm,
+  .vs-merge-controls .vs-select-sm {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+
   .vs-video-controls {
     flex-wrap: wrap;
+  }
+
+  .vs-seek-bar {
+    flex: 1 1 100%;
+    order: 3;
+  }
+
+  .vs-summary-grid {
+    grid-template-columns: repeat(2, 1fr);
   }
 }
 
