@@ -16,14 +16,18 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 
+from voice_studio.router import router as voice_router
+
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
 
 app = FastAPI(
-    title="StreamVault — All-in-One Video Downloader",
-    description="Compliant video metadata & authorized MP4 downloader for YouTube, Facebook, and TikTok.",
-    version="1.0.0",
+    title="StreamVault V2 — Video Downloader & AI Voice Studio",
+    description="Compliant video metadata & authorized MP4 downloader + AI Voice Studio.",
+    version="2.0.0",
 )
+
+app.include_router(voice_router)
 
 app.add_middleware(
     CORSMiddleware,

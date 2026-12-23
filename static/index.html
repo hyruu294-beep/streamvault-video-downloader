@@ -52,7 +52,17 @@
       </div>
     </header>
 
+    <nav class="module-tabs" role="tablist" aria-label="StreamVault Modules">
+      <button type="button" class="module-tab active" data-tab="downloader" role="tab" aria-selected="true" id="tab-btn-downloader">
+        Video Downloader
+      </button>
+      <button type="button" class="module-tab" data-tab="voice-studio" role="tab" aria-selected="false" id="tab-btn-voice">
+        AI Voice Studio
+      </button>
+    </nav>
+
     <main class="main-content">
+      <div id="tab-downloader" class="tab-panel active">
       <section class="hero">
         <h1>Download authorized videos in crisp MP4</h1>
         <p class="hero-desc">
@@ -209,15 +219,199 @@
         </div>
         <ul id="history-list" class="history-list hidden"></ul>
       </section>
+      </div>
+
+      <div id="tab-voice-studio" class="tab-panel hidden">
+        <section class="hero">
+          <h1>AI Voice Studio (Khmer Audio)</h1>
+          <p class="hero-desc">
+            Upload a video for Gemini character analysis, import SRT subtitles, and generate consistent Khmer voice audio. Audio-only export.
+          </p>
+        </section>
+
+        <!-- A. VIDEO UPLOAD -->
+        <section class="card vs-card">
+          <div class="vs-card-head">
+            <h2>1. Video Upload</h2>
+            <span id="vs-gemini-status" class="count-pill">Ready</span>
+          </div>
+          <div class="vs-upload-row">
+            <input type="file" id="vs-video-file" accept="video/mp4,video/quicktime,video/webm,video/x-matroska,.mp4,.mov,.webm,.mkv,.m4v" class="hidden" />
+            <button type="button" id="vs-upload-btn" class="btn btn-primary">Upload Video</button>
+            <button type="button" id="vs-remove-video-btn" class="btn btn-secondary hidden">Remove Video</button>
+          </div>
+          <div id="vs-video-meta" class="vs-meta hidden">
+            <span id="vs-video-name"></span>
+            <span id="vs-video-size"></span>
+          </div>
+          <div id="vs-upload-progress" class="progress-box hidden">
+            <div class="progress-head">
+              <span>Uploading video...</span>
+              <span id="vs-upload-pct">0%</span>
+            </div>
+            <div class="progress-track">
+              <div id="vs-upload-bar" class="progress-fill" style="width: 0%"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- B. SRT INPUT -->
+        <section class="card vs-card">
+          <div class="vs-card-head">
+            <h2>2. SRT Subtitles</h2>
+            <span id="vs-srt-count" class="count-pill">0 lines</span>
+          </div>
+          <textarea id="vs-srt-text" class="vs-textarea" rows="6" placeholder="1&#10;00:00:01,000 --> 00:00:04,000&#10;សួស្តី! តើអ្នកសុខសប្បាយជាទេ?"></textarea>
+          <div class="vs-btn-row">
+            <input type="file" id="vs-srt-file" accept=".srt,text/plain" class="hidden" />
+            <button type="button" id="vs-upload-srt-btn" class="btn btn-secondary">Upload .SRT</button>
+            <button type="button" id="vs-paste-srt-btn" class="btn btn-secondary">Paste SRT</button>
+            <button type="button" id="vs-validate-srt-btn" class="btn btn-primary">Parse &amp; Validate</button>
+          </div>
+          <div id="vs-srt-warnings" class="alert alert-warning hidden"></div>
+        </section>
+
+        <!-- C. GEMINI ANALYSIS -->
+        <section class="card vs-card">
+          <div class="vs-card-head">
+            <h2>3. Gemini Character Analysis</h2>
+            <span id="vs-analysis-status" class="count-pill">Idle</span>
+          </div>
+          <div class="vs-settings-grid">
+            <label class="vs-field">
+              <span>Default Male Voice</span>
+              <select id="vs-default-male" class="vs-select">
+                <option value="kh001_ultra_lite_v2">KH001 CPU ULTRA LITE V2 (Local)</option>
+                <option value="km-KH-PisethNeural">Piseth Neural (km-KH-PisethNeural)</option>
+              </select>
+            </label>
+            <label class="vs-field">
+              <span>Speaking Speed</span>
+              <select id="vs-rate" class="vs-select">
+                <option value="-20%">0.8x (Slower)</option>
+                <option value="-10%">0.9x</option>
+                <option value="+0%" selected>1.0x (Normal)</option>
+                <option value="+10%">1.1x</option>
+                <option value="+20%">1.2x (Faster)</option>
+              </select>
+            </label>
+            <label class="vs-field">
+              <span>Volume</span>
+              <select id="vs-volume" class="vs-select">
+                <option value="-20%">80%</option>
+                <option value="+0%" selected>100%</option>
+                <option value="+20%">120%</option>
+              </select>
+            </label>
+          </div>
+          <div class="vs-btn-row" style="margin-top: 12px;">
+            <button type="button" id="vs-analyze-btn" class="btn btn-primary">Analyze Characters with Gemini</button>
+          </div>
+          <div id="vs-error-banner" class="alert alert-error hidden" role="alert">
+            <span id="vs-error-msg"></span>
+          </div>
+        </section>
+
+        <!-- D. CHARACTER MANAGEMENT -->
+        <section id="vs-char-section" class="card vs-card hidden">
+          <div class="vs-card-head">
+            <h2>4. Character Management</h2>
+            <div class="vs-merge-controls">
+              <select id="vs-merge-src" class="vs-select-sm"></select>
+              <span>→</span>
+              <select id="vs-merge-dst" class="vs-select-sm"></select>
+              <button type="button" id="vs-merge-btn" class="btn-download">Merge</button>
+            </div>
+          </div>
+          <div id="vs-char-list" class="vs-char-list"></div>
+        </section>
+
+        <!-- E. SUBTITLE TABLE -->
+        <section id="vs-sub-section" class="card vs-card hidden">
+          <div class="vs-card-head">
+            <h2>5. Subtitle &amp; Voice Assignment</h2>
+            <div class="vs-filters">
+              <select id="vs-filter-char" class="vs-select-sm"><option value="">All Characters</option></select>
+              <select id="vs-filter-gender" class="vs-select-sm">
+                <option value="">All Genders</option>
+                <option value="male">Male</option>
+                <option value="female">Female</option>
+                <option value="unknown">Unknown</option>
+              </select>
+            </div>
+          </div>
+          <div class="vs-table-wrap">
+            <table class="vs-table">
+              <thead>
+                <tr>
+                  <th><input type="checkbox" id="vs-select-all" /></th>
+                  <th>ID</th>
+                  <th>Start</th>
+                  <th>End</th>
+                  <th>Original</th>
+                  <th>Khmer Text</th>
+                  <th>Character</th>
+                  <th>Gender</th>
+                  <th>TTS Voice</th>
+                  <th>Status</th>
+                  <th>Preview</th>
+                </tr>
+              </thead>
+              <tbody id="vs-sub-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- F. GENERATION CONTROLS -->
+        <section id="vs-gen-section" class="card vs-card hidden">
+          <div class="vs-card-head">
+            <h2>6. Audio Generation</h2>
+            <span id="vs-gen-status" class="count-pill">Ready</span>
+          </div>
+          <div class="vs-btn-row">
+            <button type="button" class="btn btn-primary vs-gen-btn" data-mode="all">Generate All</button>
+            <button type="button" class="btn btn-secondary vs-gen-btn" data-mode="male">Male Only</button>
+            <button type="button" class="btn btn-secondary vs-gen-btn" data-mode="female">Female Only</button>
+            <button type="button" class="btn btn-secondary vs-gen-btn" data-mode="selected">Selected</button>
+            <button type="button" id="vs-pause-btn" class="btn btn-secondary hidden">Pause</button>
+            <button type="button" id="vs-resume-btn" class="btn btn-secondary hidden">Resume</button>
+            <button type="button" class="btn btn-secondary vs-gen-btn" data-mode="retry">Retry Failed</button>
+          </div>
+          <div id="vs-gen-progress" class="progress-box hidden">
+            <div class="progress-head">
+              <span id="vs-gen-progress-text">Generating...</span>
+              <span id="vs-gen-progress-pct">0%</span>
+            </div>
+            <div class="progress-track">
+              <div id="vs-gen-progress-bar" class="progress-fill" style="width: 0%"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- G. AUDIO EXPORT -->
+        <section id="vs-export-section" class="card vs-card hidden">
+          <div class="vs-card-head">
+            <h2>7. Export Audio Only</h2>
+          </div>
+          <div class="vs-btn-row">
+            <button type="button" class="btn btn-primary vs-export-btn" data-type="mixed_mp3">Download Final Mixed MP3</button>
+            <button type="button" class="btn btn-secondary vs-export-btn" data-type="mixed_wav">Download WAV</button>
+            <button type="button" class="btn btn-secondary vs-export-btn" data-type="male_mp3">Male Audio (MP3)</button>
+            <button type="button" class="btn btn-secondary vs-export-btn" data-type="female_mp3">Female Audio (MP3)</button>
+            <button type="button" class="btn btn-secondary vs-export-btn" data-type="individual_zip">Individual Clips (ZIP)</button>
+          </div>
+        </section>
+      </div>
     </main>
 
     <footer class="footer">
-      <p>StreamVault respects platform terms, DRM, and creator rights. Only download content you own or are authorized to save.</p>
+      <p>StreamVault V2 — Video Downloader &amp; AI Voice Studio. Audio-only Khmer voice synthesis.</p>
     </footer>
   </div>
 
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <script src="/static/app.js"></script>
+  <script src="/static/voice_studio.js"></script>
 </body>
 </html>
