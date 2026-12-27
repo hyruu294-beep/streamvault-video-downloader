@@ -1111,3 +1111,39 @@
   // Verify backend voice registry strictly returns only Piseth & Sreymom
   fetch('/api/voice/voices').catch(() => {});
 })();
+
+/* Telegram status fetch in AI Voice Studio */
+(() => {
+  const badge = document.getElementById('tg-status-badge');
+  const usernameEl = document.getElementById('tg-bot-username');
+  const openBtn = document.getElementById('tg-open-btn');
+  if (!badge) return;
+
+  fetch('/api/telegram/status')
+    .then((r) => (r.ok ? r.json() : null))
+    .then((data) => {
+      if (!data) {
+        badge.textContent = 'Unavailable';
+        badge.className = 'srtv-st srtv-st-fail';
+        return;
+      }
+      if (usernameEl && data.bot_username) {
+        usernameEl.textContent = `@${data.bot_username}`;
+      }
+      if (openBtn && data.bot_url) {
+        openBtn.href = data.bot_url;
+        openBtn.textContent = `Open Telegram (@${data.bot_username})`;
+      }
+      if (data.configured) {
+        badge.textContent = 'Connected';
+        badge.className = 'srtv-st srtv-st-done';
+      } else {
+        badge.textContent = 'Not Configured';
+        badge.className = 'srtv-st srtv-st-pending';
+      }
+    })
+    .catch(() => {
+      badge.textContent = 'Unavailable';
+      badge.className = 'srtv-st srtv-st-fail';
+    });
+})();

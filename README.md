@@ -35,3 +35,13 @@ Open `http://localhost:8000` in your browser.
 1. Install Python 3.12, `ffmpeg`, and `nginx`.
 2. Run `uvicorn app:app --host 127.0.0.1 --port 8000` under `systemd`.
 3. Configure Nginx as an HTTPS reverse proxy (via `certbot`) pointing to `http://127.0.0.1:8000`, with `proxy_read_timeout 300s;` for larger MP4 streams.
+
+## Telegram Bot Integration (StreamVault Voice Bot)
+
+Set the following environment variables on Render:
+
+- `TELEGRAM_BOT_TOKEN` — Bot token from `@BotFather` (never commit to GitHub)
+- `TELEGRAM_BOT_USERNAME` — `StreamVaultVoiceBot`
+- `TELEGRAM_WEBHOOK_SECRET` — Random secret string for `X-Telegram-Bot-Api-Secret-Token`
+- `TELEGRAM_WEBHOOK_BASE_URL` — `https://streamvault-video-downloader.onrender.com`
+- `TELEGRAM_ALLOWED_USER_IDS` *(optional)* — Comma-separated Telegram numeric user IDs to restrict access
