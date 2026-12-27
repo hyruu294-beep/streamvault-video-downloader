@@ -59,6 +59,9 @@
       <button type="button" class="module-tab" data-tab="voice-studio" role="tab" aria-selected="false" id="tab-btn-voice">
         AI Voice Studio
       </button>
+      <button type="button" class="module-tab" data-tab="srt-voice-generator" role="tab" aria-selected="false" id="tab-btn-srt-voice">
+        SRT Voice Generator
+      </button>
     </nav>
 
     <main class="main-content">
@@ -532,6 +535,133 @@
           </div>
         </section>
       </div>
+
+      <!-- SRT to MP3 Voice Generator -->
+      <div id="tab-srt-voice-generator" class="tab-panel hidden">
+        <section class="hero">
+          <h1>SRT to MP3 Voice Generator</h1>
+          <p class="hero-desc">
+            Paste or upload your SRT subtitles, assign Male (Piseth) and Female (Sreymom) voices, and download individual or combined MP3 audio. Supports Khmer, Chinese, English, and mixed-language subtitles.
+          </p>
+        </section>
+
+        <!-- A. SRT Input -->
+        <section class="card srtv-card" aria-label="SRT Input">
+          <div class="srtv-section-head">
+            <h2>1. SRT Input</h2>
+            <div class="srtv-btn-group">
+              <label class="btn btn-secondary srtv-upload-label" for="srtv-file-input">
+                Upload .srt
+                <input type="file" id="srtv-file-input" accept=".srt,text/plain" class="hidden" />
+              </label>
+              <button type="button" id="srtv-example-btn" class="btn btn-secondary">Example SRT</button>
+              <button type="button" id="srtv-clear-btn" class="btn btn-secondary">Clear</button>
+            </div>
+          </div>
+          <textarea
+            id="srtv-raw-input"
+            class="srtv-textarea"
+            rows="8"
+            placeholder="Paste your SRT content here...&#10;&#10;1&#10;00:00:01,000 --> 00:00:04,000&#10;Piseth: សួស្តី! តើអ្នកសុខសប្បាយជាទេ?&#10;&#10;2&#10;00:00:04,500 --> 00:00:07,500&#10;Sreymom: ចាស សុខសប្បាយជាទេ អរគុណ!"
+          ></textarea>
+          <div class="srtv-input-footer">
+            <button type="button" id="srtv-parse-btn" class="btn btn-primary">Parse SRT</button>
+            <span id="srtv-parse-status" class="srtv-muted"></span>
+          </div>
+        </section>
+
+        <!-- B. Voice Assignment -->
+        <section class="card srtv-card" aria-label="Voice Assignment">
+          <div class="srtv-section-head">
+            <h2>2. Voice Assignment</h2>
+            <div class="srtv-voice-badges">
+              <span class="srtv-badge srtv-badge-male">Male: km-KH-PisethNeural</span>
+              <span class="srtv-badge srtv-badge-female">Female: km-KH-SreymomNeural</span>
+            </div>
+          </div>
+          <div class="srtv-assignment-row">
+            <div class="srtv-field">
+              <label for="srtv-default-voice">Default Voice (when gender is unknown)</label>
+              <select id="srtv-default-voice" class="srtv-select">
+                <option value="km-KH-PisethNeural">Piseth — Male (km-KH-PisethNeural)</option>
+                <option value="km-KH-SreymomNeural">Sreymom — Female (km-KH-SreymomNeural)</option>
+              </select>
+            </div>
+            <div id="srtv-character-list" class="srtv-character-list">
+              <span class="srtv-muted">Parse an SRT with speaker labels (e.g. "Piseth:", "Sreymom:") to manage recurring characters.</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- C. Subtitle Editor -->
+        <section class="card srtv-card" aria-label="Subtitle Editor">
+          <div class="srtv-section-head">
+            <h2>3. Subtitle Editor <span id="srtv-sub-count" class="srtv-count-pill">0</span></h2>
+            <div class="srtv-btn-group">
+              <button type="button" id="srtv-select-all-btn" class="btn btn-secondary">Select All</button>
+              <button type="button" id="srtv-deselect-all-btn" class="btn btn-secondary">Deselect All</button>
+              <button type="button" id="srtv-add-row-btn" class="btn btn-secondary">+ Add Row</button>
+            </div>
+          </div>
+          <div class="srtv-table-wrap">
+            <table class="srtv-table" id="srtv-table">
+              <thead>
+                <tr>
+                  <th class="col-check"><input type="checkbox" id="srtv-check-all" aria-label="Select all subtitles" /></th>
+                  <th class="col-no">No.</th>
+                  <th class="col-time">Start</th>
+                  <th class="col-time">End</th>
+                  <th class="col-text">Subtitle Text</th>
+                  <th class="col-voice">Voice</th>
+                  <th class="col-status">Status</th>
+                  <th class="col-actions">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="srtv-table-body">
+                <tr>
+                  <td colspan="8" class="srtv-empty-cell">No subtitles parsed yet. Paste SRT above and click "Parse SRT".</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- D. Generate Voice -->
+        <section class="card srtv-card" aria-label="Generate Voice">
+          <div class="srtv-section-head">
+            <h2>4. Generate Voice</h2>
+            <span id="srtv-gen-status-text" class="srtv-muted">Ready</span>
+          </div>
+          <div class="srtv-btn-group srtv-gen-controls">
+            <button type="button" id="srtv-gen-all-btn" class="btn btn-primary">Generate All</button>
+            <button type="button" id="srtv-gen-selected-btn" class="btn btn-secondary">Generate Selected</button>
+            <button type="button" id="srtv-regen-failed-btn" class="btn btn-secondary">Regenerate Failed</button>
+            <button type="button" id="srtv-stop-btn" class="btn btn-danger" disabled>Stop Generation</button>
+          </div>
+          <div class="srtv-progress-wrap">
+            <div class="srtv-progress-bar-bg">
+              <div id="srtv-progress-bar" class="srtv-progress-bar-fill" style="width: 0%"></div>
+            </div>
+            <span id="srtv-progress-pct" class="srtv-progress-pct">0%</span>
+          </div>
+        </section>
+
+        <!-- E. Download -->
+        <section class="card srtv-card" aria-label="Download MP3">
+          <div class="srtv-section-head">
+            <h2>5. Download MP3 &amp; SRT</h2>
+          </div>
+          <div class="srtv-btn-group">
+            <button type="button" id="srtv-dl-combined-btn" class="btn btn-primary" disabled>Download Complete Combined MP3</button>
+            <button type="button" id="srtv-dl-zip-btn" class="btn btn-secondary" disabled>Download All MP3 as ZIP</button>
+            <button type="button" id="srtv-dl-srt-btn" class="btn btn-secondary" disabled>Download Edited SRT</button>
+          </div>
+          <div id="srtv-combined-player-wrap" class="srtv-player-wrap hidden">
+            <label class="srtv-muted" for="srtv-combined-audio">Combined MP3 Preview:</label>
+            <audio id="srtv-combined-audio" controls class="srtv-audio-player"></audio>
+          </div>
+        </section>
+      </div>
     </main>
 
     <footer class="footer">
@@ -543,5 +673,6 @@
 
   <script src="/static/app.js"></script>
   <script src="/static/voice_studio.js"></script>
+  <script src="/static/srt_voice.js"></script>
 </body>
 </html>

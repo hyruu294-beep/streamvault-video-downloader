@@ -10,6 +10,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY app.py .
 COPY voice_studio ./voice_studio
+COPY srt_voice_generator ./srt_voice_generator
 COPY static ./static
 
 EXPOSE 8000

@@ -1623,3 +1623,240 @@ body {
   }
 }
 
+
+/* =========================================================
+   SRT to MP3 Voice Generator
+   ========================================================= */
+.srtv-card {
+  margin-bottom: 1.25rem;
+}
+.srtv-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.9rem;
+}
+.srtv-section-head h2 {
+  font-size: 1.1rem;
+  font-weight: 600;
+  margin: 0;
+}
+.srtv-btn-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.srtv-upload-label {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+}
+.srtv-textarea {
+  width: 100%;
+  background: rgba(15, 23, 42, 0.7);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 10px;
+  color: #f8fafc;
+  padding: 0.85rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.9rem;
+  resize: vertical;
+}
+.srtv-input-footer {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-top: 0.75rem;
+}
+.srtv-muted {
+  color: #94a3b8;
+  font-size: 0.88rem;
+}
+.srtv-voice-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.srtv-badge {
+  font-size: 0.78rem;
+  padding: 0.25rem 0.6rem;
+  border-radius: 999px;
+  font-weight: 600;
+}
+.srtv-badge-male {
+  background: rgba(56, 189, 248, 0.15);
+  color: #38bdf8;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+}
+.srtv-badge-female {
+  background: rgba(244, 114, 182, 0.15);
+  color: #f472b6;
+  border: 1px solid rgba(244, 114, 182, 0.35);
+}
+.srtv-assignment-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+.srtv-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  max-width: 360px;
+}
+.srtv-field label {
+  font-size: 0.85rem;
+  color: #cbd5e1;
+}
+.srtv-select,
+.srtv-input {
+  background: rgba(15, 23, 42, 0.8);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 8px;
+  color: #f8fafc;
+  padding: 0.45rem 0.6rem;
+  font-size: 0.88rem;
+}
+.srtv-character-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+.srtv-char-chip {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  background: rgba(30, 41, 59, 0.75);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 8px;
+  padding: 0.35rem 0.6rem;
+}
+.srtv-char-name {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #e2e8f0;
+}
+.srtv-count-pill {
+  background: rgba(99, 102, 241, 0.25);
+  color: #a5b4fc;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  margin-left: 0.35rem;
+}
+.srtv-table-wrap {
+  overflow-x: auto;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  border-radius: 10px;
+}
+.srtv-table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 720px;
+}
+.srtv-table th,
+.srtv-table td {
+  padding: 0.55rem 0.6rem;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+  text-align: left;
+  vertical-align: middle;
+}
+.srtv-table th {
+  background: rgba(15, 23, 42, 0.85);
+  font-size: 0.8rem;
+  color: #94a3b8;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.srtv-empty-cell {
+  text-align: center !important;
+  color: #94a3b8;
+  padding: 1.5rem !important;
+}
+.srtv-start,
+.srtv-end {
+  width: 118px;
+  font-family: ui-monospace, monospace;
+  font-size: 0.82rem;
+}
+.srtv-text-edit {
+  width: 100%;
+  min-width: 200px;
+  resize: vertical;
+}
+.srtv-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.srtv-icon-btn {
+  background: rgba(51, 65, 85, 0.7);
+  color: #f8fafc;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 6px;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.78rem;
+  cursor: pointer;
+  text-decoration: none;
+}
+.srtv-del-btn:hover {
+  background: rgba(239, 68, 68, 0.35);
+}
+.srtv-st {
+  font-size: 0.76rem;
+  padding: 0.2rem 0.5rem;
+  border-radius: 999px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.srtv-st-pending { background: rgba(148, 163, 184, 0.15); color: #94a3b8; }
+.srtv-st-queued { background: rgba(234, 179, 8, 0.15); color: #facc15; }
+.srtv-st-gen { background: rgba(56, 189, 248, 0.2); color: #38bdf8; }
+.srtv-st-done { background: rgba(34, 197, 94, 0.2); color: #4ade80; }
+.srtv-st-fail { background: rgba(239, 68, 68, 0.2); color: #f87171; }
+.srtv-progress-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 0.9rem;
+}
+.srtv-progress-bar-bg {
+  flex: 1;
+  height: 10px;
+  background: rgba(15, 23, 42, 0.9);
+  border-radius: 999px;
+  overflow: hidden;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+}
+.srtv-progress-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #6366f1, #38bdf8);
+  transition: width 0.25s ease;
+}
+.srtv-progress-pct {
+  font-size: 0.88rem;
+  font-weight: 600;
+  min-width: 44px;
+  text-align: right;
+}
+.srtv-player-wrap {
+  margin-top: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.srtv-audio-player {
+  width: 100%;
+  max-width: 520px;
+}
+.btn-danger {
+  background: rgba(239, 68, 68, 0.2);
+  color: #fca5a5;
+  border: 1px solid rgba(239, 68, 68, 0.4);
+}
+.btn-danger:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

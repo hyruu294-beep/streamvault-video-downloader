@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 
 from voice_studio.router import router as voice_router
+from srt_voice_generator.router import router as srt_voice_router
 
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
@@ -28,6 +29,7 @@ app = FastAPI(
 )
 
 app.include_router(voice_router)
+app.include_router(srt_voice_router)
 
 app.add_middleware(
     CORSMiddleware,
