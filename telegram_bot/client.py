@@ -105,3 +105,41 @@ class TelegramClient:
                 "allowed_updates": ["message", "callback_query"],
             },
         )
+
+    async def send_video(
+        self,
+        chat_id: int,
+        video_path: Path,
+        caption: str = "",
+    ) -> dict[str, Any]:
+        async with httpx.AsyncClient(timeout=120.0) as client:
+            with video_path.open("rb") as f:
+                files = {"video": (video_path.name, f, "video/mp4")}
+                data: dict[str, str] = {"chat_id": str(chat_id), "supports_streaming": "true"}
+                if caption:
+                    data["caption"] = caption
+                resp = await client.post(f"{self._base_url}/sendVideo", data=data, files=files)
+                res_json = resp.json()
+                if not resp.is_success or not res_json.get("ok"):
+                    desc = res_json.get("description", f"HTTP {resp.status_code}")
+                    raise TelegramAPIError(f"Telegram sendVideo failed: {desc}")
+                return res_json.get("result", {})
+
+    async def send_document(
+        self,
+        chat_id: int,
+        doc_path: Path,
+        caption: str = "",
+    ) -> dict[str, Any]:
+        async with httpx.AsyncClient(timeout=120.0) as client:
+            with doc_path.open("rb") as f:
+                files = {"document": (doc_path.name, f, "application/octet-stream")}
+                data: dict[str, str] = {"chat_id": str(chat_id)}
+                if caption:
+                    data["caption"] = caption
+                resp = await client.post(f"{self._base_url}/sendDocument", data=data, files=files)
+                res_json = resp.json()
+                if not resp.is_success or not res_json.get("ok"):
+                    desc = res_json.get("description", f"HTTP {resp.status_code}")
+                    raise TelegramAPIError(f"Telegram sendDocument failed: {desc}")
+                return res_json.get("result", {})

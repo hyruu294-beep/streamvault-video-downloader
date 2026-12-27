@@ -1,11 +1,14 @@
-"""Telegram Bot update handlers sharing the srt_voice_generator backend."""
+"""Telegram Bot update handlers sharing the srt_voice_generator and app.py downloader backends."""
 
 from __future__ import annotations
 
 import asyncio
 import re
+import shutil
+import tempfile
 import time
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from srt_voice_generator.character_assigner import FEMALE_VOICE, MALE_VOICE, assign_voices
@@ -15,17 +18,20 @@ from srt_voice_generator.srt_parser import parse_srt
 from .client import TelegramClient
 from .config import TelegramConfig
 
-# Normalize iPhone/Telegram smart dashes (–>, —>) to standard SRT arrow (-->)
 SMART_ARROW_RE = re.compile(r"[–—]+>")
+TELEGRAM_MAX_VIDEO_BYTES = 50 * 1024 * 1024  # 50 MB Bot API limit
 
 
 @dataclass
 class UserSession:
     user_id: int
     chat_id: int
+    mode: str = "idle"  # idle | awaiting_video_url | awaiting_srt
     pending_subtitles: list[dict[str, Any]] = field(default_factory=list)
     speaker_map: dict[str, str] = field(default_factory=dict)
     active_job_id: str | None = None
+    pending_video_url: str | None = None
+    pending_formats: list[dict[str, Any]] = field(default_factory=list)
     status_text: str = "Idle"
     task: asyncio.Task | None = None
     updated_at: float = field(default_factory=time.time)
@@ -81,42 +87,32 @@ class TelegramBotService:
     async def _send_welcome(self, chat_id: int, client: TelegramClient) -> None:
         keyboard = {
             "inline_keyboard": [
-                [{"text": "📄 Upload SRT Guide", "callback_data": "guide_upload"}],
-                [{"text": "📝 Paste SRT Guide", "callback_data": "guide_paste"}],
-                [
-                    {"text": "❓ Help", "callback_data": "show_help"},
-                    {"text": "📊 Status", "callback_data": "show_status"},
-                ],
+                [{"text": "🎬 Download Video", "callback_data": "menu_download_video"}],
+                [{"text": "🎙 SRT to MP3", "callback_data": "menu_srt_to_mp3"}],
+                [{"text": "❓ Help", "callback_data": "show_help"}],
             ]
         }
         await client.send_message(
             chat_id,
-            "🎬 Welcome to StreamVault Voice Bot!\n\n"
-            "Convert your SRT subtitles into natural Khmer MP3 speech.\n\n"
-            "Choose your input method:\n"
-            "📄 Upload SRT File\n"
-            "📝 Paste SRT Text\n\n"
-            "Supported languages:\n"
-            "• Khmer\n• Chinese\n• English\n• Mixed languages\n\n"
-            "Khmer Voices:\n"
-            "• Male: Piseth\n"
-            "• Female: Sreymom",
+            "🎬 Welcome to StreamVault Voice & Video Bot!\n\n"
+            "Choose what you would like to do:\n"
+            "• 🎬 Download Video (YouTube, Facebook, TikTok)\n"
+            "• 🎙 SRT to MP3 (Khmer Piseth & Sreymom voices)",
             reply_markup=keyboard,
         )
 
     async def _send_help(self, chat_id: int, client: TelegramClient) -> None:
         await client.send_message(
             chat_id,
-            "❓ How to use StreamVault Voice Bot:\n\n"
-            "1️⃣ Upload a .srt file using Telegram's attachment (📎) button, OR paste SRT text directly into this chat.\n"
-            "2️⃣ Review the detected subtitle count and Male (Piseth) / Female (Sreymom) voice assignment.\n"
-            "3️⃣ Tap [🎙 Generate Voice] to synthesize and receive your MP3.\n\n"
-            "Supported SRT format:\n"
-            "1\n00:00:01,000 --> 00:00:04,000\nPiseth: សួស្តី!\n\n"
+            "❓ How to use StreamVault Bot:\n\n"
+            "🎬 Video Downloader:\n"
+            "Tap [🎬 Download Video] and send a YouTube, Facebook, or TikTok link.\n\n"
+            "🎙 SRT to MP3:\n"
+            "Upload a .srt file (📎) or paste SRT text directly into this chat.\n\n"
             "Commands:\n"
-            "/start — Welcome screen\n"
-            "/help — Instructions & SRT format\n"
-            "/status — Check current generation status\n"
+            "/start — Main menu\n"
+            "/help — Instructions\n"
+            "/status — Check current job\n"
             "/cancel — Cancel your current job",
         )
 
@@ -155,6 +151,7 @@ class TelegramBotService:
         text = (message.get("text") or "").strip()
 
         if text.startswith("/start"):
+            sess.mode = "idle"
             await self._send_welcome(chat_id, client)
             return
 
@@ -175,12 +172,18 @@ class TelegramBotService:
             return
 
         if text:
+            from app import detect_platform
+            # If user is awaiting video URL or sent a URL directly
+            platform, clean_url = detect_platform(text)
+            if sess.mode == "awaiting_video_url" or platform in ("youtube", "facebook", "tiktok"):
+                await self._handle_video_url(text, sess, client)
+                return
             await self._process_srt_text(text, sess, client)
             return
 
         await client.send_message(
             chat_id,
-            "Please upload a .srt file (📎) or paste SRT text directly, or use /help for instructions.",
+            "Please send a video link, upload a .srt file (📎), or paste SRT text. Use /help for instructions.",
         )
 
     async def _cancel_session(self, sess: UserSession, client: TelegramClient, chat_id: int) -> None:
@@ -188,10 +191,122 @@ class TelegramBotService:
             job = job_manager.get_job(sess.active_job_id)
             if job and job.status == "running":
                 job_manager.stop_generation(job)
+        sess.mode = "idle"
         sess.pending_subtitles = []
         sess.speaker_map = {}
+        sess.pending_video_url = None
+        sess.pending_formats = []
         sess.status_text = "Cancelled"
         await client.send_message(chat_id, "❌ Your current job has been cancelled.")
+
+    async def _handle_video_url(
+        self,
+        raw_url: str,
+        sess: UserSession,
+        client: TelegramClient,
+    ) -> None:
+        from app import build_available_formats, classify_ytdlp_error, detect_platform, extract_info_sync
+
+        chat_id = sess.chat_id
+        platform, clean_url = detect_platform(raw_url)
+        if platform not in ("youtube", "facebook", "tiktok"):
+            await client.send_message(
+                chat_id,
+                "⚠️ Unsupported or invalid URL. Please send a valid YouTube, Facebook, or TikTok video link.",
+            )
+            return
+
+        sess.mode = "idle"
+        sess.status_text = f"Inspecting {platform} video"
+        status_msg = await client.send_message(chat_id, f"⏳ Inspecting your {platform.title()} video. Please wait…")
+        status_msg_id = status_msg.get("message_id")
+
+        try:
+            info = await asyncio.to_thread(extract_info_sync, clean_url)
+            formats = build_available_formats(info)
+            if not formats:
+                raise RuntimeError("No downloadable MP4 formats found for this video.")
+        except Exception as exc:
+            sess.status_text = "Error"
+            friendly = classify_ytdlp_error(str(exc))
+            if status_msg_id:
+                try:
+                    await client.edit_message_text(chat_id, status_msg_id, f"⚠️ {friendly}")
+                    return
+                except Exception:
+                    pass
+            await client.send_message(chat_id, f"⚠️ {friendly}")
+            return
+
+        sess.pending_video_url = clean_url
+        sess.pending_formats = formats[:4]
+        title = (info.get("title") or "Video")[:80]
+
+        buttons = [
+            [{"text": f"📥 {fmt.get('quality') or fmt.get('label') or 'MP4'}", "callback_data": f"dl_fmt:{idx}"}]
+            for idx, fmt in enumerate(sess.pending_formats)
+        ]
+        buttons.append([{"text": "❌ Cancel", "callback_data": "cancel_job"}])
+
+        msg_text = f"🎬 {title}\n\nSelect video quality:"
+        if status_msg_id:
+            try:
+                await client.edit_message_text(chat_id, status_msg_id, msg_text, reply_markup={"inline_keyboard": buttons})
+                return
+            except Exception:
+                pass
+        await client.send_message(chat_id, msg_text, reply_markup={"inline_keyboard": buttons})
+
+    async def _download_and_send_video(
+        self,
+        sess: UserSession,
+        fmt_idx: int,
+        client: TelegramClient,
+        status_msg_id: int | None,
+    ) -> None:
+        from app import classify_ytdlp_error, download_video_sync
+
+        chat_id = sess.chat_id
+        if not sess.pending_video_url or fmt_idx < 0 or fmt_idx >= len(sess.pending_formats):
+            await client.send_message(chat_id, "⚠️ Video selection expired. Please send the link again.")
+            return
+
+        fmt = sess.pending_formats[fmt_idx]
+        url = sess.pending_video_url
+        sess.status_text = "Downloading video"
+
+        if status_msg_id:
+            try:
+                await client.edit_message_text(chat_id, status_msg_id, "⏳ Processing your video. Please wait…")
+            except Exception:
+                pass
+
+        tmp_dir = tempfile.mkdtemp(prefix="tg_dl_")
+        try:
+            file_path, _title = await asyncio.to_thread(
+                download_video_sync, url, fmt["format_selector"], tmp_dir
+            )
+            size_bytes = file_path.stat().st_size
+            if size_bytes > TELEGRAM_MAX_VIDEO_BYTES:
+                await client.send_message(
+                    chat_id,
+                    "⚠️ This video exceeds Telegram's 50 MB bot upload limit. "
+                    "Please choose a lower quality (e.g. 480p or 360p) or download it on the website.",
+                )
+                return
+
+            sess.status_text = "Completed"
+            await client.send_message(chat_id, "✅ Download completed! Here is your video.")
+            try:
+                await client.send_video(chat_id, file_path)
+            except Exception:
+                await client.send_document(chat_id, file_path)
+        except Exception as exc:
+            sess.status_text = "Error"
+            friendly = classify_ytdlp_error(str(exc))
+            await client.send_message(chat_id, f"⚠️ Download failed: {friendly}")
+        finally:
+            shutil.rmtree(tmp_dir, ignore_errors=True)
 
     async def _handle_document(
         self,
@@ -206,17 +321,11 @@ class TelegramBotService:
         file_id = doc.get("file_id")
 
         if not file_name.lower().endswith(".srt"):
-            await client.send_message(
-                chat_id,
-                "⚠️ Unsupported file type. Please upload a valid .srt subtitle file.",
-            )
+            await client.send_message(chat_id, "⚠️ Unsupported file type. Please upload a valid .srt subtitle file.")
             return
 
         if file_size > config.max_srt_bytes:
-            await client.send_message(
-                chat_id,
-                "⚠️ File is too large. Maximum allowed size is 2 MB.",
-            )
+            await client.send_message(chat_id, "⚠️ File is too large. Maximum allowed size is 2 MB.")
             return
 
         if not file_id:
@@ -322,30 +431,24 @@ class TelegramBotService:
             await client.answer_callback_query(cb_id, "⛔ Unauthorized button press.")
             return
 
-        # Enforce job/session ownership: in group chats or shared contexts, only the session owner can act
         sess = self._get_session(user_id, chat_id)
         if sess.user_id != user_id:
             await client.answer_callback_query(cb_id, "⛔ Unauthorized button press.")
             return
 
-        if data == "guide_upload":
+        if data == "menu_download_video":
             await client.answer_callback_query(cb_id)
-            await client.send_message(
-                chat_id,
-                "📄 Upload SRT Guide:\n\n"
-                "Telegram does not allow bots to open your file picker automatically.\n"
-                "Tap the attachment (📎) button in Telegram, select Document/File, and send your .srt file.",
-            )
+            sess.mode = "awaiting_video_url"
+            await client.send_message(chat_id, "Send your YouTube, Facebook, or TikTok video link.")
             return
 
-        if data == "guide_paste":
+        if data == "menu_srt_to_mp3":
             await client.answer_callback_query(cb_id)
+            sess.mode = "awaiting_srt"
             await client.send_message(
                 chat_id,
-                "📝 Paste SRT Guide:\n\n"
-                "Simply paste your SRT text directly into this chat:\n\n"
-                "1\n00:00:01,000 --> 00:00:04,000\nសួស្តី! ថ្ងៃនេះអ្នកសុខសប្បាយទេ?\n\n"
-                "2\n00:00:04,000 --> 00:00:07,000\nបាទ ខ្ញុំសុខសប្បាយ។ អរគុណច្រើន!",
+                "🎙 SRT to MP3:\n\n"
+                "Upload a .srt file using Telegram's attachment (📎) button, or paste your SRT text directly here.",
             )
             return
 
@@ -354,14 +457,20 @@ class TelegramBotService:
             await self._send_help(chat_id, client)
             return
 
-        if data == "show_status":
-            await client.answer_callback_query(cb_id)
-            await self._send_status(sess, chat_id, client)
-            return
-
         if data == "cancel_job":
             await client.answer_callback_query(cb_id, "Cancelled")
             await self._cancel_session(sess, client, chat_id)
+            return
+
+        if data.startswith("dl_fmt:"):
+            await client.answer_callback_query(cb_id, "⏳ Starting download...")
+            try:
+                fmt_idx = int(data.split(":", 1)[1])
+            except ValueError:
+                return
+            sess.task = asyncio.create_task(
+                self._download_and_send_video(sess, fmt_idx, client, message_id)
+            )
             return
 
         if data == "gen_voice":
