@@ -152,6 +152,10 @@ def classify_ytdlp_error(err_msg: str) -> str:
         return "This video is region-restricted by the publisher and cannot be accessed."
     if "unsupported url" in msg:
         return "This specific link does not point to a downloadable video."
+    if any(k in msg for k in ("ffmpeg", "ffprobe", "postprocessor", "merge")):
+        return "FFmpeg error while processing video/audio streams."
+    if any(k in msg for k in ("timed out", "timeout", "connection", "ssl", "http error")):
+        return "Download engine error: temporary network timeout. Please try again."
     return "Unable to access downloadable streams for this link. The platform may restrict automated downloads."
 
 

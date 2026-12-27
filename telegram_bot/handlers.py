@@ -312,6 +312,8 @@ class TelegramBotService:
             file_path, _title = await asyncio.to_thread(
                 download_video_sync, url, fmt["format_selector"], tmp_dir
             )
+            if not file_path.exists() or file_path.stat().st_size == 0:
+                raise RuntimeError("Downloaded file is missing or empty.")
             size_bytes = file_path.stat().st_size
             if size_bytes > TELEGRAM_MAX_VIDEO_BYTES:
                 await client.send_message(
@@ -329,6 +331,7 @@ class TelegramBotService:
                 await client.send_document(chat_id, file_path)
         except Exception as exc:
             sess.status_text = "Error"
+            logger.warning("Telegram video download failed: %s", type(exc).__name__)
             friendly = classify_ytdlp_error(str(exc))
             await client.send_message(chat_id, f"⚠️ Download failed: {friendly}")
         finally:
