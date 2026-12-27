@@ -19,6 +19,8 @@ from starlette.background import BackgroundTask
 from voice_studio.router import router as voice_router
 from srt_voice_generator.router import router as srt_voice_router
 from telegram_bot.router import router as telegram_router
+from telegram_bot.config import get_telegram_config
+from telegram_bot.client import TelegramClient
 
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
@@ -32,6 +34,16 @@ app = FastAPI(
 app.include_router(voice_router)
 app.include_router(srt_voice_router)
 app.include_router(telegram_router)
+
+
+@app.on_event("startup")
+async def _register_telegram_webhook_on_startup() -> None:
+    cfg = get_telegram_config()
+    if cfg.is_configured:
+        try:
+            await TelegramClient(cfg.bot_token).set_webhook(cfg.webhook_url, cfg.webhook_secret)
+        except Exception:
+            pass
 
 app.add_middleware(
     CORSMiddleware,
