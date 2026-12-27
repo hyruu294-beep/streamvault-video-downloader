@@ -299,39 +299,80 @@ class TelegramBotService:
 
         fmt = sess.pending_formats[fmt_idx]
         url = sess.pending_video_url
+        height = int(fmt.get("height") or 0)
+        quality_label = fmt.get("quality") or "Selected"
+        primary_selector = fmt.get("format_id") or fmt.get("format_selector") or "best[ext=mp4]/best"
         sess.status_text = "Downloading video"
 
         if status_msg_id:
             try:
-                await client.edit_message_text(chat_id, status_msg_id, "⏳ Processing your video. Please wait…")
+                await client.edit_message_text(chat_id, status_msg_id, f"⏳ Downloading {quality_label}. Please wait…")
             except Exception:
                 pass
 
+        # Build fallback chain: primary -> same height compatible -> next lower height -> best compatible
+        attempts: list[tuple[str, str]] = [(primary_selector, quality_label)]
+        if height > 0:
+            attempts.append((
+                f"bestvideo[height<={height}][ext=mp4]+bestaudio[ext=m4a]/best[height<={height}][ext=mp4]/best[height<={height}]",
+                f"{quality_label} (compatible)",
+            ))
+            for lower_idx in range(fmt_idx + 1, len(sess.pending_formats)):
+                lf = sess.pending_formats[lower_idx]
+                lf_sel = lf.get("format_id") or lf.get("format_selector")
+                if lf_sel:
+                    attempts.append((lf_sel, lf.get("quality") or f"{lf.get('height', '')}p"))
+                    break
+        attempts.append(("best[ext=mp4]/best", "Best compatible MP4"))
+
         tmp_dir = tempfile.mkdtemp(prefix="tg_dl_")
         try:
-            file_path, _title = await asyncio.to_thread(
-                download_video_sync, url, fmt["format_selector"], tmp_dir
-            )
-            if not file_path.exists() or file_path.stat().st_size == 0:
-                raise RuntimeError("Downloaded file is missing or empty.")
+            file_path: Path | None = None
+            used_label = quality_label
+            last_exc: Exception | None = None
+
+            for selector, label in attempts:
+                try:
+                    candidate, _title = await asyncio.to_thread(
+                        download_video_sync, url, selector, tmp_dir
+                    )
+                    if candidate.exists() and candidate.stat().st_size > 0:
+                        file_path = candidate
+                        used_label = label
+                        break
+                except Exception as exc:
+                    last_exc = exc
+                    logger.warning("Download attempt (%s) failed: %s", label, type(exc).__name__)
+                    continue
+
+            if file_path is None:
+                raise last_exc or RuntimeError("Format unavailable for this video.")
+
             size_bytes = file_path.stat().st_size
             if size_bytes > TELEGRAM_MAX_VIDEO_BYTES:
                 await client.send_message(
                     chat_id,
-                    "⚠️ This video exceeds Telegram's 50 MB bot upload limit. "
+                    "⚠️ File too large for Telegram (exceeds 50 MB bot upload limit). "
                     "Please choose a lower quality (e.g. 480p or 360p) or download it on the website.",
                 )
                 return
 
             sess.status_text = "Completed"
-            await client.send_message(chat_id, "✅ Download completed! Here is your video.")
+            if used_label != quality_label:
+                await client.send_message(
+                    chat_id,
+                    f"✅ Download completed using fallback quality ({used_label})! Here is your video.",
+                )
+            else:
+                await client.send_message(chat_id, "✅ Download completed! Here is your video.")
+
             try:
                 await client.send_video(chat_id, file_path)
             except Exception:
                 await client.send_document(chat_id, file_path)
         except Exception as exc:
             sess.status_text = "Error"
-            logger.warning("Telegram video download failed: %s", type(exc).__name__)
+            logger.warning("Telegram video download failed: %s: %s", type(exc).__name__, str(exc)[:200])
             friendly = classify_ytdlp_error(str(exc))
             await client.send_message(chat_id, f"⚠️ Download failed: {friendly}")
         finally:
