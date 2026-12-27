@@ -85,20 +85,23 @@ class TelegramBotService:
             await self._handle_callback(update["callback_query"], client, config)
 
     async def _send_welcome(self, chat_id: int, client: TelegramClient) -> None:
-        keyboard = {
-            "inline_keyboard": [
-                [{"text": "🎬 Download Video", "callback_data": "menu_download_video"}],
-                [{"text": "🎙 SRT to MP3", "callback_data": "menu_srt_to_mp3"}],
-                [{"text": "❓ Help", "callback_data": "show_help"}],
-            ]
+        reply_keyboard = {
+            "keyboard": [
+                [{"text": "🏠 Home"}, {"text": "🎬 Download Video"}],
+                [{"text": "🎙 SRT to MP3"}, {"text": "❓ Help"}],
+            ],
+            "resize_keyboard": True,
+            "one_time_keyboard": False,
+            "is_persistent": True,
         }
         await client.send_message(
             chat_id,
             "🎬 Welcome to StreamVault Voice & Video Bot!\n\n"
             "Choose what you would like to do:\n"
             "• 🎬 Download Video (YouTube, Facebook, TikTok)\n"
-            "• 🎙 SRT to MP3 (Khmer Piseth & Sreymom voices)",
-            reply_markup=keyboard,
+            "• 🎙 SRT to MP3 (Khmer Piseth & Sreymom voices)\n"
+            "• 🏠 Home — Return to main menu anytime",
+            reply_markup=reply_keyboard,
         )
 
     async def _send_help(self, chat_id: int, client: TelegramClient) -> None:
@@ -150,13 +153,30 @@ class TelegramBotService:
         sess = self._get_session(user_id, chat_id)
         text = (message.get("text") or "").strip()
 
-        if text.startswith("/start"):
-            sess.mode = "idle"
+        if text.startswith("/start") or text == "🏠 Home":
+            if text == "🏠 Home":
+                await self._cancel_session_silent(sess)
+            else:
+                sess.mode = "idle"
             await self._send_welcome(chat_id, client)
             return
 
-        if text.startswith("/help"):
+        if text.startswith("/help") or text == "❓ Help":
             await self._send_help(chat_id, client)
+            return
+
+        if text == "🎬 Download Video":
+            sess.mode = "awaiting_video_url"
+            await client.send_message(chat_id, "Send your YouTube, Facebook, or TikTok video link.")
+            return
+
+        if text == "🎙 SRT to MP3":
+            sess.mode = "awaiting_srt"
+            await client.send_message(
+                chat_id,
+                "🎙 SRT to MP3:\n\n"
+                "Upload a .srt file using Telegram's attachment (📎) button, or paste your SRT text directly here.",
+            )
             return
 
         if text.startswith("/status"):
@@ -186,7 +206,7 @@ class TelegramBotService:
             "Please send a video link, upload a .srt file (📎), or paste SRT text. Use /help for instructions.",
         )
 
-    async def _cancel_session(self, sess: UserSession, client: TelegramClient, chat_id: int) -> None:
+    async def _cancel_session_silent(self, sess: UserSession) -> None:
         if sess.active_job_id:
             job = job_manager.get_job(sess.active_job_id)
             if job and job.status == "running":
@@ -196,6 +216,10 @@ class TelegramBotService:
         sess.speaker_map = {}
         sess.pending_video_url = None
         sess.pending_formats = []
+        sess.status_text = "Idle"
+
+    async def _cancel_session(self, sess: UserSession, client: TelegramClient, chat_id: int) -> None:
+        await self._cancel_session_silent(sess)
         sess.status_text = "Cancelled"
         await client.send_message(chat_id, "❌ Your current job has been cancelled.")
 
