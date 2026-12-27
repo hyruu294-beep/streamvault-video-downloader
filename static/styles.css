@@ -1860,3 +1860,21 @@ body {
   opacity: 0.45;
   cursor: not-allowed;
 }
+
+@media (max-width: 640px) {
+  .srtv-section-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .srtv-btn-group {
+    width: 100%;
+  }
+  .srtv-btn-group .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+    text-align: center;
+  }
+  .srtv-field {
+    max-width: 100%;
+  }
+}

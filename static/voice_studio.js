@@ -141,6 +141,7 @@
   const tabBtns = document.querySelectorAll('.module-tab');
   const tabDownloader = document.getElementById('tab-downloader');
   const tabVoice = document.getElementById('tab-voice-studio');
+  const tabSrtVoice = document.getElementById('tab-srt-voice-generator');
 
   tabBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -150,9 +151,10 @@
         b.classList.toggle('active', active);
         b.setAttribute('aria-selected', String(active));
       });
-      tabDownloader.classList.toggle('hidden', target !== 'downloader');
-      tabVoice.classList.toggle('hidden', target !== 'voice-studio');
-      if (appShell) appShell.classList.toggle('vs-wide', target === 'voice-studio');
+      if (tabDownloader) tabDownloader.classList.toggle('hidden', target !== 'downloader');
+      if (tabVoice) tabVoice.classList.toggle('hidden', target !== 'voice-studio');
+      if (tabSrtVoice) tabSrtVoice.classList.toggle('hidden', target !== 'srt-voice-generator');
+      if (appShell) appShell.classList.toggle('vs-wide', target === 'voice-studio' || target === 'srt-voice-generator');
     });
   });
 
