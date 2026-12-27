@@ -307,6 +307,7 @@ def extract_info_sync(url: str) -> dict[str, Any]:
         "skip_download": True,
         "noplaylist": True,
         "socket_timeout": 15,
+        "retries": 3,
     }
     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
         return ydl.extract_info(url, download=False)
@@ -321,16 +322,12 @@ def download_video_sync(url: str, format_selector: str, out_dir: str) -> tuple[P
         "format": format_selector or "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",
         "outtmpl": out_template,
         "socket_timeout": 20,
+        "retries": 3,
+        "fragment_retries": 3,
         "format_sort": ["vcodec:h264", "acodec:m4a", "ext:mp4:m4a"],
     }
     if FFMPEG_AVAILABLE:
         ydl_opts["merge_output_format"] = "mp4"
-        ydl_opts["postprocessors"] = [
-            {
-                "key": "FFmpegVideoConvertor",
-                "preferedformat": "mp4",
-            }
-        ]
 
     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
         info = ydl.extract_info(url, download=True)

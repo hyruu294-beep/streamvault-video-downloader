@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import re
 import shutil
 import tempfile
@@ -18,6 +19,7 @@ from srt_voice_generator.srt_parser import parse_srt
 from .client import TelegramClient
 from .config import TelegramConfig
 
+logger = logging.getLogger("streamvault.telegram")
 SMART_ARROW_RE = re.compile(r"[–—]+>")
 TELEGRAM_MAX_VIDEO_BYTES = 50 * 1024 * 1024  # 50 MB Bot API limit
 
