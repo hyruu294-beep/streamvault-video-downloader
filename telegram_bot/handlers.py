@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import re
 import time
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any
 
 from srt_voice_generator.character_assigner import FEMALE_VOICE, MALE_VOICE, assign_voices
@@ -14,6 +14,9 @@ from srt_voice_generator.srt_parser import parse_srt
 
 from .client import TelegramClient
 from .config import TelegramConfig
+
+# Normalize iPhone/Telegram smart dashes (–>, —>) to standard SRT arrow (-->)
+SMART_ARROW_RE = re.compile(r"[–—]+>")
 
 
 @dataclass
@@ -37,7 +40,6 @@ class TelegramBotService:
         if update_id is None:
             return False
         now = time.time()
-        # Prune old update IDs (>10 min)
         stale = [uid for uid, ts in self.processed_updates.items() if (now - ts) > 600]
         for uid in stale:
             self.processed_updates.pop(uid, None)
@@ -76,6 +78,64 @@ class TelegramBotService:
         elif "callback_query" in update:
             await self._handle_callback(update["callback_query"], client, config)
 
+    async def _send_welcome(self, chat_id: int, client: TelegramClient) -> None:
+        keyboard = {
+            "inline_keyboard": [
+                [{"text": "📄 Upload SRT Guide", "callback_data": "guide_upload"}],
+                [{"text": "📝 Paste SRT Guide", "callback_data": "guide_paste"}],
+                [
+                    {"text": "❓ Help", "callback_data": "show_help"},
+                    {"text": "📊 Status", "callback_data": "show_status"},
+                ],
+            ]
+        }
+        await client.send_message(
+            chat_id,
+            "🎬 Welcome to StreamVault Voice Bot!\n\n"
+            "Convert your SRT subtitles into natural Khmer MP3 speech.\n\n"
+            "Choose your input method:\n"
+            "📄 Upload SRT File\n"
+            "📝 Paste SRT Text\n\n"
+            "Supported languages:\n"
+            "• Khmer\n• Chinese\n• English\n• Mixed languages\n\n"
+            "Khmer Voices:\n"
+            "• Male: Piseth\n"
+            "• Female: Sreymom",
+            reply_markup=keyboard,
+        )
+
+    async def _send_help(self, chat_id: int, client: TelegramClient) -> None:
+        await client.send_message(
+            chat_id,
+            "❓ How to use StreamVault Voice Bot:\n\n"
+            "1️⃣ Upload a .srt file using Telegram's attachment (📎) button, OR paste SRT text directly into this chat.\n"
+            "2️⃣ Review the detected subtitle count and Male (Piseth) / Female (Sreymom) voice assignment.\n"
+            "3️⃣ Tap [🎙 Generate Voice] to synthesize and receive your MP3.\n\n"
+            "Supported SRT format:\n"
+            "1\n00:00:01,000 --> 00:00:04,000\nPiseth: សួស្តី!\n\n"
+            "Commands:\n"
+            "/start — Welcome screen\n"
+            "/help — Instructions & SRT format\n"
+            "/status — Check current generation status\n"
+            "/cancel — Cancel your current job",
+        )
+
+    async def _send_status(self, sess: UserSession, chat_id: int, client: TelegramClient) -> None:
+        if sess.active_job_id:
+            job = job_manager.get_job(sess.active_job_id)
+            if job:
+                remaining = max(0, job.total_target - job.completed_count - job.failed_count)
+                await client.send_message(
+                    chat_id,
+                    f"📊 Job Status ({job.job_id}): {job.status}\n"
+                    f"• Total: {job.total_target}\n"
+                    f"• Completed: {job.completed_count}\n"
+                    f"• Remaining: {remaining}\n"
+                    f"• Progress: {job.progress}%",
+                )
+                return
+        await client.send_message(chat_id, f"📊 Current status: {sess.status_text}")
+
     async def _handle_message(
         self,
         message: dict[str, Any],
@@ -88,48 +148,22 @@ class TelegramBotService:
             return
 
         if not self._is_user_allowed(user_id, config):
-            await client.send_message(chat_id, "Access denied. Your Telegram user ID is not allowlisted.")
+            await client.send_message(chat_id, "⛔ Access denied. Your Telegram user ID is not allowlisted.")
             return
 
         sess = self._get_session(user_id, chat_id)
         text = (message.get("text") or "").strip()
 
         if text.startswith("/start"):
-            await client.send_message(
-                chat_id,
-                "Welcome to StreamVault Voice Bot!\n\n"
-                "Send me an .srt subtitle file (Khmer, Chinese, English, or mixed) and I will convert it into natural MP3 speech.\n\n"
-                "Supported Khmer Voices:\n"
-                f"• Male: {MALE_VOICE} (Piseth)\n"
-                f"• Female: {FEMALE_VOICE} (Sreymom)\n\n"
-                "Commands: /help, /status, /cancel",
-            )
+            await self._send_welcome(chat_id, client)
             return
 
         if text.startswith("/help"):
-            await client.send_message(
-                chat_id,
-                "How to use StreamVault Voice Bot:\n"
-                "1. Send a valid .srt file (max 2 MB).\n"
-                "2. Review the detected subtitles & characters.\n"
-                "3. Tap [ Generate Voice ] to synthesize and receive your combined MP3.\n\n"
-                "Supported SRT format:\n"
-                "1\n00:00:01,000 --> 00:00:04,000\nPiseth: សួស្តី!\n\n"
-                "Commands:\n/status — Check current job\n/cancel — Cancel pending/running job",
-            )
+            await self._send_help(chat_id, client)
             return
 
         if text.startswith("/status"):
-            if sess.active_job_id:
-                job = job_manager.get_job(sess.active_job_id)
-                if job:
-                    await client.send_message(
-                        chat_id,
-                        f"Job {job.job_id}: {job.status} ({job.progress}%)\n"
-                        f"Completed: {job.completed_count}/{job.total_target}, Failed: {job.failed_count}",
-                    )
-                    return
-            await client.send_message(chat_id, f"Current status: {sess.status_text}")
+            await self._send_status(sess, chat_id, client)
             return
 
         if text.startswith("/cancel"):
@@ -140,9 +174,13 @@ class TelegramBotService:
             await self._handle_document(message["document"], sess, client, config)
             return
 
+        if text:
+            await self._process_srt_text(text, sess, client)
+            return
+
         await client.send_message(
             chat_id,
-            "Please send an .srt file to generate voice, or use /help for instructions.",
+            "Please upload a .srt file (📎) or paste SRT text directly, or use /help for instructions.",
         )
 
     async def _cancel_session(self, sess: UserSession, client: TelegramClient, chat_id: int) -> None:
@@ -153,7 +191,7 @@ class TelegramBotService:
         sess.pending_subtitles = []
         sess.speaker_map = {}
         sess.status_text = "Cancelled"
-        await client.send_message(chat_id, "Your current job has been cancelled.")
+        await client.send_message(chat_id, "❌ Your current job has been cancelled.")
 
     async def _handle_document(
         self,
@@ -168,15 +206,21 @@ class TelegramBotService:
         file_id = doc.get("file_id")
 
         if not file_name.lower().endswith(".srt"):
-            await client.send_message(chat_id, "Invalid file type. Please send a .srt subtitle file.")
+            await client.send_message(
+                chat_id,
+                "⚠️ Unsupported file type. Please upload a valid .srt subtitle file.",
+            )
             return
 
         if file_size > config.max_srt_bytes:
-            await client.send_message(chat_id, "File is too large. Maximum allowed size is 2 MB.")
+            await client.send_message(
+                chat_id,
+                "⚠️ File is too large. Maximum allowed size is 2 MB.",
+            )
             return
 
         if not file_id:
-            await client.send_message(chat_id, "Could not read file_id from Telegram.")
+            await client.send_message(chat_id, "⚠️ Could not read file_id from Telegram.")
             return
 
         sess.status_text = "SRT received"
@@ -189,14 +233,34 @@ class TelegramBotService:
             srt_text = raw_bytes.decode("utf-8-sig", errors="replace")
         except Exception as exc:
             sess.status_text = "Error"
-            await client.send_message(chat_id, f"Failed to download SRT file: {exc}")
+            await client.send_message(chat_id, f"⚠️ Failed to download SRT file: {exc}")
+            return
+
+        await self._process_srt_text(srt_text, sess, client)
+
+    async def _process_srt_text(
+        self,
+        raw_srt: str,
+        sess: UserSession,
+        client: TelegramClient,
+    ) -> None:
+        chat_id = sess.chat_id
+        normalized_srt = SMART_ARROW_RE.sub("-->", raw_srt.strip())
+
+        if not normalized_srt:
+            await client.send_message(chat_id, "⚠️ Empty subtitle text. Please paste or upload valid SRT content.")
             return
 
         sess.status_text = "Parsing subtitles"
-        parsed = parse_srt(srt_text)
+        parsed = parse_srt(normalized_srt)
         if not parsed:
             sess.status_text = "Invalid SRT"
-            await client.send_message(chat_id, "No valid subtitles found in this .srt file. Please check its format.")
+            await client.send_message(
+                chat_id,
+                "⚠️ Invalid SRT format or invalid timestamps.\n\n"
+                "Please use standard SRT format:\n"
+                "1\n00:00:01,000 --> 00:00:04,000\nYour subtitle text here",
+            )
             return
 
         sess.status_text = "Detecting characters"
@@ -217,23 +281,24 @@ class TelegramBotService:
         sess.speaker_map = speaker_map
         sess.status_text = "Ready for confirmation"
 
+        total_count = len(assigned)
         male_count = sum(1 for s in assigned if s["voice"] == MALE_VOICE)
         female_count = sum(1 for s in assigned if s["voice"] == FEMALE_VOICE)
 
         keyboard = {
             "inline_keyboard": [
                 [
-                    {"text": "Generate Voice", "callback_data": "gen_voice"},
-                    {"text": "Cancel", "callback_data": "cancel_job"},
+                    {"text": "🎙 Generate Voice", "callback_data": "gen_voice"},
+                    {"text": "❌ Cancel", "callback_data": "cancel_job"},
                 ]
             ]
         }
         await client.send_message(
             chat_id,
-            f"SRT received & parsed: {len(assigned)} subtitles.\n"
-            f"• Male ({MALE_VOICE}): {male_count}\n"
-            f"• Female ({FEMALE_VOICE}): {female_count}\n\n"
-            "Press Generate Voice to start.",
+            f"✅ SRT Parsed Successfully\n\n"
+            f"📊 Total subtitles: {total_count}\n"
+            f"👨 Male (Piseth): {male_count}\n"
+            f"👩 Female (Sreymom): {female_count}",
             reply_markup=keyboard,
         )
 
@@ -254,10 +319,45 @@ class TelegramBotService:
             return
 
         if not self._is_user_allowed(user_id, config):
-            await client.answer_callback_query(cb_id, "Access denied.")
+            await client.answer_callback_query(cb_id, "⛔ Unauthorized button press.")
             return
 
+        # Enforce job/session ownership: in group chats or shared contexts, only the session owner can act
         sess = self._get_session(user_id, chat_id)
+        if sess.user_id != user_id:
+            await client.answer_callback_query(cb_id, "⛔ Unauthorized button press.")
+            return
+
+        if data == "guide_upload":
+            await client.answer_callback_query(cb_id)
+            await client.send_message(
+                chat_id,
+                "📄 Upload SRT Guide:\n\n"
+                "Telegram does not allow bots to open your file picker automatically.\n"
+                "Tap the attachment (📎) button in Telegram, select Document/File, and send your .srt file.",
+            )
+            return
+
+        if data == "guide_paste":
+            await client.answer_callback_query(cb_id)
+            await client.send_message(
+                chat_id,
+                "📝 Paste SRT Guide:\n\n"
+                "Simply paste your SRT text directly into this chat:\n\n"
+                "1\n00:00:01,000 --> 00:00:04,000\nសួស្តី! ថ្ងៃនេះអ្នកសុខសប្បាយទេ?\n\n"
+                "2\n00:00:04,000 --> 00:00:07,000\nបាទ ខ្ញុំសុខសប្បាយ។ អរគុណច្រើន!",
+            )
+            return
+
+        if data == "show_help":
+            await client.answer_callback_query(cb_id)
+            await self._send_help(chat_id, client)
+            return
+
+        if data == "show_status":
+            await client.answer_callback_query(cb_id)
+            await self._send_status(sess, chat_id, client)
+            return
 
         if data == "cancel_job":
             await client.answer_callback_query(cb_id, "Cancelled")
@@ -266,17 +366,17 @@ class TelegramBotService:
 
         if data == "gen_voice":
             if not sess.pending_subtitles:
-                await client.answer_callback_query(cb_id, "No pending SRT found.")
-                await client.send_message(chat_id, "Please send an .srt file first.")
+                await client.answer_callback_query(cb_id, "⚠️ Expired or missing job.")
+                await client.send_message(chat_id, "⚠️ Job expired or no pending SRT found. Please send your SRT again.")
                 return
 
             if sess.active_job_id:
                 existing = job_manager.get_job(sess.active_job_id)
                 if existing and existing.status == "running":
-                    await client.answer_callback_query(cb_id, "Generation already in progress.")
+                    await client.answer_callback_query(cb_id, "⏳ Generation already in progress.")
                     return
 
-            await client.answer_callback_query(cb_id, "Starting voice generation...")
+            await client.answer_callback_query(cb_id, "🎙 Starting voice generation...")
             job = job_manager.create_or_update_job(sess.pending_subtitles)
             sess.active_job_id = job.job_id
             job_manager.start_generation(job)
@@ -292,23 +392,35 @@ class TelegramBotService:
         status_message_id: int | None,
     ) -> None:
         chat_id = sess.chat_id
-        try:
+        last_pct = -1.0
+
+        async def _update_progress(total: int, completed: int, failed: int, pct: float) -> None:
+            remaining = max(0, total - completed - failed)
+            msg = (
+                "⏳ Generating Khmer Voice…\n\n"
+                f"• Total subtitles: {total}\n"
+                f"• Completed: {completed}\n"
+                f"• Remaining: {remaining}\n"
+                f"• Progress: {pct}%"
+            )
             if status_message_id:
-                await client.edit_message_text(
-                    chat_id,
-                    status_message_id,
-                    "Generating male & female voices... 0%",
-                )
-        except Exception:
-            pass
+                try:
+                    await client.edit_message_text(chat_id, status_message_id, msg)
+                except Exception:
+                    pass
+
+        await _update_progress(len(sess.pending_subtitles), 0, 0, 0.0)
 
         timeout_sec = 300
         elapsed = 0
         while elapsed < timeout_sec:
             job = job_manager.get_job(job_id)
             if not job:
-                await client.send_message(chat_id, "Job expired or not found.")
+                await client.send_message(chat_id, "⚠️ Job expired or not found.")
                 return
+            if job.progress != last_pct:
+                last_pct = job.progress
+                await _update_progress(job.total_target, job.completed_count, job.failed_count, job.progress)
             if job.status != "running":
                 break
             await asyncio.sleep(2)
@@ -320,7 +432,7 @@ class TelegramBotService:
 
         if job.status == "running":
             job_manager.stop_generation(job)
-            await client.send_message(chat_id, "Generation timed out. Please try a shorter SRT.")
+            await client.send_message(chat_id, "⚠️ Generation timed out. Please try a shorter SRT.")
             return
 
         if job.status == "stopped":
@@ -333,15 +445,19 @@ class TelegramBotService:
                 await client.send_audio(
                     chat_id,
                     job.combined_mp3_path,
-                    caption=f"Completed! ({job.completed_count}/{job.total_target} subtitles synthesized)",
+                    caption=(
+                        "✅ Voice Generation Completed!\n\n"
+                        f"🎧 Your MP3 is ready ({job.completed_count}/{job.total_target} subtitles)."
+                    ),
+                    title=f"StreamVault_SRT_{job.job_id}.mp3",
                 )
             except Exception as exc:
-                await client.send_message(chat_id, f"MP3 generated, but delivery failed: {exc}")
+                await client.send_message(chat_id, f"⚠️ MP3 generated, but delivery failed: {exc}")
         else:
             sess.status_text = "Failed"
             await client.send_message(
                 chat_id,
-                f"Voice generation failed ({job.failed_count} failed). Please check your SRT text and try again.",
+                f"⚠️ Voice generation failed ({job.failed_count} failed). Please check your SRT text and try again.",
             )
 
 
